@@ -112,7 +112,6 @@ import HomeView from "./HomeView";
 import CamisaSedaView from "./components/CamisaSedaView";
 import { CintaColombianaView } from "./components/CintaColombianaView";
 import VisorAutomovelView from "./components/VisorAutomovelView";
-import { CardCalculatorView } from "./components/CardCalculatorView";
 import { AdminSubNav, AdminSubViewType } from "./components/AdminSubNav";
 import { CrmPipelineView } from "./components/CrmPipelineView";
 import { LeadDetailDrawer } from "./components/LeadDetailDrawer";
@@ -519,6 +518,8 @@ export default function App() {
     const pathname = window.location.pathname.toLowerCase();
     const params = new URLSearchParams(window.location.search);
     if (
+      pathname === "/calculadora" ||
+      pathname === "/calculadora/" ||
       pathname === "/calculadora/validas.shop" ||
       pathname === "/calculadora/validas.shop/" ||
       params.get("app") === "calculadora-validas"
@@ -526,9 +527,6 @@ export default function App() {
       return "standalone-calculator";
     }
     if (pathname === "/admin" || pathname === "/admin/") {
-      return "admin";
-    }
-    if (pathname === "/calculadora" || pathname === "/calculadora/") {
       return "admin";
     }
     const product = params.get("product");
@@ -1122,9 +1120,6 @@ export default function App() {
   const [adminCurrentPage, setAdminCurrentPage] = useState(1);
   const [adminSubView, setAdminSubView] = useState<AdminSubViewType>(() => {
     const pathname = window.location.pathname.toLowerCase();
-    if (pathname === "/calculadora" || pathname === "/calculadora/") {
-      return "calculadora";
-    }
     if (pathname === "/prospeccao" || pathname === "/prospeccao/") {
       return "prospeccao";
     }
@@ -1286,15 +1281,14 @@ export default function App() {
     const handlePopState = () => {
       const pathname = window.location.pathname.toLowerCase();
       if (
+        pathname === "/calculadora" ||
+        pathname === "/calculadora/" ||
         pathname === "/calculadora/validas.shop" ||
         pathname === "/calculadora/validas.shop/"
       ) {
         setView("standalone-calculator");
       } else if (pathname === "/admin" || pathname === "/admin/") {
         setView("admin");
-      } else if (pathname === "/calculadora" || pathname === "/calculadora/") {
-        setView("admin");
-        setAdminSubView("calculadora");
       }
     };
     window.addEventListener("popstate", handlePopState);
@@ -1304,21 +1298,15 @@ export default function App() {
   useEffect(() => {
     if (view === "standalone-calculator") {
       document.title = "Calculadora & Gestão de Custos";
-      if (window.location.pathname.toLowerCase() !== "/calculadora/validas.shop") {
-        window.history.pushState({}, "", "/calculadora/validas.shop");
+      if (window.location.pathname.toLowerCase() !== "/calculadora") {
+        window.history.pushState({}, "", "/calculadora");
       }
       return;
     }
 
     localStorage.setItem("validaC_current_view", view);
 
-    if (view === "admin" && adminSubView === "calculadora") {
-      document.title = "Calculadora de Saldos de Cartões - Valida C";
-      if (window.location.pathname !== "/calculadora") {
-        window.history.pushState({}, "", "/calculadora");
-      }
-      return;
-    } else if (view === "admin") {
+    if (view === "admin") {
       document.title = "Administração - Valida C";
       if (window.location.pathname !== "/admin") {
         window.history.pushState({}, "", "/admin");
@@ -3503,12 +3491,11 @@ Se tiver alguma dúvida ou precisar de apoio para finalizar, responda a esta men
                               <button
                                 onClick={() => {
                                   setIsDropdownOpen(false);
-                                  setView("admin");
-                                  setAdminSubView("calculadora");
+                                  setView("standalone-calculator");
                                 }}
                                 className="w-full flex items-center gap-3 px-3 py-2.5 text-sm font-bold text-amber-400 hover:text-amber-300 hover:bg-slate-700/80 rounded-xl transition-colors text-left"
                               >
-                                <Calculator size={16} className="text-amber-400" /> Calculadora de Saldos
+                                <Calculator size={16} className="text-amber-400" /> Calculadora &amp; Custos
                               </button>
                               <button
                                 onClick={() => {
@@ -6020,16 +6007,14 @@ Se tiver alguma dúvida ou precisar de apoio para finalizar, responda a esta men
       {/* ADMIN VIEW */}
       {view === "admin" && (
         <main className="w-full max-w-none px-3 sm:px-6 lg:px-8 2xl:px-10 py-6 sm:py-8 flex-grow">
-          {adminSubView === "calculadora" ? (
-            <CardCalculatorView
-              isDark={isDark}
-              onBack={() => setAdminSubView("leads")}
-            />
-          ) : adminSubView === "prospeccao" ? (
+          {adminSubView === "prospeccao" ? (
             <div className="animate-fadeIn">
               <AdminSubNav
                 currentSubView={adminSubView}
-                onNavigateSubView={(subView) => setAdminSubView(subView)}
+                onNavigateSubView={(subView) => {
+                  if (subView === "calculadora") setView("standalone-calculator");
+                  else setAdminSubView(subView);
+                }}
                 hidePhones={hidePhones}
                 onToggleHidePhones={() => setHidePhones(!hidePhones)}
                 onOpenExport={handleExportCSV}
@@ -6059,7 +6044,10 @@ Se tiver alguma dúvida ou precisar de apoio para finalizar, responda a esta men
             <div className="animate-fadeIn">
               <AdminSubNav
                 currentSubView={adminSubView}
-                onNavigateSubView={(subView) => setAdminSubView(subView)}
+                onNavigateSubView={(subView) => {
+                  if (subView === "calculadora") setView("standalone-calculator");
+                  else setAdminSubView(subView);
+                }}
                 hidePhones={hidePhones}
                 onToggleHidePhones={() => setHidePhones(!hidePhones)}
                 onOpenExport={handleExportCSV}
@@ -6078,7 +6066,10 @@ Se tiver alguma dúvida ou precisar de apoio para finalizar, responda a esta men
                 </button>
                 <AdminSubNav
                   currentSubView={adminSubView}
-                  onNavigateSubView={(subView) => setAdminSubView(subView)}
+                  onNavigateSubView={(subView) => {
+                    if (subView === "calculadora") setView("standalone-calculator");
+                    else setAdminSubView(subView);
+                  }}
                   hidePhones={hidePhones}
                   onToggleHidePhones={() => setHidePhones(!hidePhones)}
                   onOpenExport={handleExportCSV}

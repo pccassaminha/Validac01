@@ -33,7 +33,7 @@ export const AdminSubNav: React.FC<AdminSubNavProps> = ({
   const [copiedCalcLink, setCopiedCalcLink] = useState(false);
 
   const handleCopyStandaloneCalcLink = async () => {
-    const shareUrl = `${window.location.origin}/calculadora/validas.shop`;
+    const shareUrl = `${window.location.origin}/calculadora`;
     try {
       await navigator.clipboard.writeText(shareUrl);
       setCopiedCalcLink(true);
@@ -132,7 +132,7 @@ export const AdminSubNav: React.FC<AdminSubNavProps> = ({
                 ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/40"
                 : "bg-violet-600/20 text-violet-300 border-violet-500/30 hover:bg-violet-600/30 hover:text-white"
             }`}
-            title="Copiar link externo isolado (/calculadora/validas.shop)"
+            title="Copiar link exclusivo da Calculadora (/calculadora)"
           >
             {copiedCalcLink ? <Check size={15} /> : <Copy size={15} />}
             <span className="hidden sm:inline">
