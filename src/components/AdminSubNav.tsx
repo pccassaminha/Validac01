@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import {
   FileText,
   Sparkles,
@@ -7,7 +7,8 @@ import {
   Eye,
   EyeOff,
   Download,
-  Users
+  Copy,
+  Check
 } from "lucide-react";
 
 export type AdminSubViewType = "leads" | "prospeccao" | "meta" | "calculadora";
@@ -29,6 +30,28 @@ export const AdminSubNav: React.FC<AdminSubNavProps> = ({
   onOpenExport,
   leadsCount,
 }) => {
+  const [copiedCalcLink, setCopiedCalcLink] = useState(false);
+
+  const handleCopyStandaloneCalcLink = async () => {
+    const shareUrl = `${window.location.origin}/calculadora/validas.shop`;
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setCopiedCalcLink(true);
+      setTimeout(() => setCopiedCalcLink(false), 2400);
+    } catch {
+      const textarea = document.createElement("textarea");
+      textarea.value = shareUrl;
+      textarea.style.position = "fixed";
+      textarea.style.opacity = "0";
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand("copy");
+      document.body.removeChild(textarea);
+      setCopiedCalcLink(true);
+      setTimeout(() => setCopiedCalcLink(false), 2400);
+    }
+  };
+
   return (
     <div className="bg-slate-900/95 border border-slate-800 rounded-2xl p-2 mb-6 shadow-xl sticky top-16 z-30 backdrop-blur-md">
       <div className="flex items-center justify-between gap-2 overflow-x-auto scrollbar-none">
@@ -99,8 +122,24 @@ export const AdminSubNav: React.FC<AdminSubNavProps> = ({
           </button>
         </div>
 
-        {/* Quick Utilities (Hide Phones & Export) */}
+        {/* Quick Utilities (Copy Standalone Calc Link, Hide Phones & Export) */}
         <div className="flex items-center gap-1.5 shrink-0 border-l border-slate-800 pl-2">
+          <button
+            type="button"
+            onClick={handleCopyStandaloneCalcLink}
+            className={`p-2 rounded-xl text-xs font-bold transition border cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
+              copiedCalcLink
+                ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/40"
+                : "bg-violet-600/20 text-violet-300 border-violet-500/30 hover:bg-violet-600/30 hover:text-white"
+            }`}
+            title="Copiar link externo isolado (/calculadora/validas.shop)"
+          >
+            {copiedCalcLink ? <Check size={15} /> : <Copy size={15} />}
+            <span className="hidden sm:inline">
+              {copiedCalcLink ? "Link Copiado!" : "Copiar Link Calculadora"}
+            </span>
+          </button>
+
           {onToggleHidePhones && (
             <button
               onClick={onToggleHidePhones}

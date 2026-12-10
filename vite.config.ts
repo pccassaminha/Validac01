@@ -8,6 +8,29 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, '.', '');
   return {
     plugins: [
+      {
+        name: 'safe-pwa-dev-hmr-guard',
+        apply: 'serve',
+        enforce: 'pre',
+        resolveId(id) {
+          if (
+            process.env.DISABLE_HMR === 'true' &&
+            (id === '/@vite-plugin-pwa/pwa-entry-point-loaded' ||
+              id === 'virtual:pwa-register' ||
+              id === 'virtual:pwa-register/react')
+          ) {
+            return '\0safe-pwa-noop:' + id;
+          }
+        },
+        load(id) {
+          if (id === '\0safe-pwa-noop:/@vite-plugin-pwa/pwa-entry-point-loaded') {
+            return 'export default function registerDevSW() {}';
+          }
+          if (id.startsWith('\0safe-pwa-noop:virtual:pwa-register')) {
+            return 'export function registerSW() { return async () => {}; }\nexport function useRegisterSW() { return { needRefresh: [false, () => {}], offlineReady: [false, () => {}], updateServiceWorker: async () => {} }; }';
+          }
+        },
+      },
       react(),
       tailwindcss(),
       VitePWA({
@@ -45,7 +68,7 @@ export default defineConfig(({ mode }) => {
           ],
         },
         workbox: {
-          maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
+          maximumFileSizeToCacheInBytes: 10 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
           runtimeCaching: [
             {

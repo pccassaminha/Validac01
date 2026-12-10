@@ -32,8 +32,8 @@ service cloud.firestore {
       return data.keys().hasAll(['name', 'phone', 'produto', 'status', 'createdAt'])
         && data.name is string && data.name.size() > 0 && data.name.size() <= 100
         && data.phone is string && data.phone.size() > 0 && data.phone.size() <= 50
-        && data.produto is string
-        && data.status is string
+        && data.produto is string && data.produto.size() <= 200
+        && data.status is string && data.status.size() <= 50
         && data.createdAt == request.time;
     }
 
@@ -41,8 +41,8 @@ service cloud.firestore {
     function isValidLeadUpdate(data) {
        return data.name is string && data.name.size() > 0 && data.name.size() <= 100
         && data.phone is string && data.phone.size() > 0 && data.phone.size() <= 50
-        && data.produto is string
-        && data.status is string
+        && data.produto is string && data.produto.size() <= 200
+        && data.status is string && data.status.size() <= 50
         && data.createdAt == existing().createdAt
         && (!('doubleCheck' in data) || data.doubleCheck is bool)
         && (!('verified2x' in data) || data.verified2x is bool);
@@ -61,6 +61,97 @@ service cloud.firestore {
         && data.email is string && data.email.size() > 0 && data.email.size() <= 100
         && data.status is string && data.status in ['pending', 'approved', 'blocked', 'expired']
         && data.createdAt == existing().createdAt;
+    }
+
+    // Common numeric & string validator for PricingCalculation fields
+    function hasValidPricingMetrics(data) {
+      return data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128
+        && data.productName is string && data.productName.size() > 0 && data.productName.size() <= 200
+        && data.productUrl is string && data.productUrl.size() <= 1000
+        && data.quantity is number && data.quantity > 0 && data.quantity <= 10000000
+        && data.weightKg is number && data.weightKg >= 0
+        && data.purchaseMode is string && data.purchaseMode in ['unit', 'total']
+        && data.unitPrice is number && data.unitPrice >= 0
+        && data.totalPurchasePrice is number && data.totalPurchasePrice >= 0
+        && data.shipping is number && data.shipping >= 0
+        && data.taxes is number && data.taxes >= 0
+        && data.marketingValue is number && data.marketingValue >= 0
+        && data.marketingMode is string && data.marketingMode in ['unit', 'campaign']
+        && data.marketingPerUnit is number && data.marketingPerUnit >= 0
+        && data.marketingTotal is number && data.marketingTotal >= 0
+        && data.deliveryFee is number && data.deliveryFee >= 0
+        && data.pricingMode is string && data.pricingMode in ['markup', 'fixed']
+        && data.markupPercentage is number && data.markupPercentage >= 0
+        && data.definedSalePrice is number && data.definedSalePrice >= 0
+        && data.totalPurchaseOnly is number && data.totalPurchaseOnly >= 0
+        && data.totalPurchase is number && data.totalPurchase >= 0
+        && data.unitCostBase is number && data.unitCostBase >= 0
+        && data.unitCostWithMarketing is number && data.unitCostWithMarketing >= 0
+        && data.unitCostTotal is number && data.unitCostTotal >= 0
+        && data.salePrice is number && data.salePrice >= 0
+        && data.effectiveMarkup is number
+        && data.totalSales is number && data.totalSales >= 0
+        && data.netProfit is number
+        && data.netProfitPerUnit is number
+        && data.totalExpenses is number && data.totalExpenses >= 0
+        && data.roiPercentage is number
+        && data.realMarginPercentage is number;
+    }
+
+    function isValidPricingCalculation(data) {
+      return data.keys().hasAll([
+          'ownerId', 'productName', 'productUrl', 'quantity', 'weightKg',
+          'purchaseMode', 'unitPrice', 'totalPurchasePrice', 'shipping', 'taxes',
+          'marketingValue', 'marketingMode', 'marketingPerUnit', 'marketingTotal',
+          'deliveryFee', 'pricingMode', 'markupPercentage', 'definedSalePrice',
+          'totalPurchaseOnly', 'totalPurchase', 'unitCostBase', 'unitCostWithMarketing',
+          'unitCostTotal', 'salePrice', 'effectiveMarkup', 'totalSales',
+          'netProfit', 'netProfitPerUnit', 'totalExpenses', 'roiPercentage',
+          'realMarginPercentage', 'historyStatus', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'productName', 'productUrl', 'quantity', 'weightKg',
+          'purchaseMode', 'unitPrice', 'totalPurchasePrice', 'shipping', 'taxes',
+          'marketingValue', 'marketingMode', 'marketingPerUnit', 'marketingTotal',
+          'deliveryFee', 'pricingMode', 'markupPercentage', 'definedSalePrice',
+          'totalPurchaseOnly', 'totalPurchase', 'unitCostBase', 'unitCostWithMarketing',
+          'unitCostTotal', 'salePrice', 'effectiveMarkup', 'totalSales',
+          'netProfit', 'netProfitPerUnit', 'totalExpenses', 'roiPercentage',
+          'realMarginPercentage', 'historyStatus', 'createdAt', 'updatedAt'
+        ])
+        && hasValidPricingMetrics(data)
+        && data.historyStatus is string && data.historyStatus in ['active', 'qualified', 'archived'];
+    }
+
+    function isValidTransitItem(data) {
+      return data.keys().hasAll([
+          'ownerId', 'sourceCalculationId', 'productName', 'productUrl', 'quantity', 'weightKg',
+          'purchaseMode', 'unitPrice', 'totalPurchasePrice', 'shipping', 'taxes',
+          'marketingValue', 'marketingMode', 'marketingPerUnit', 'marketingTotal',
+          'deliveryFee', 'pricingMode', 'markupPercentage', 'definedSalePrice',
+          'totalPurchaseOnly', 'totalPurchase', 'unitCostBase', 'unitCostWithMarketing',
+          'unitCostTotal', 'salePrice', 'effectiveMarkup', 'totalSales',
+          'netProfit', 'netProfitPerUnit', 'totalExpenses', 'roiPercentage',
+          'realMarginPercentage', 'transitType', 'status', 'expectedArrivalDate',
+          'arrivedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'sourceCalculationId', 'productName', 'productUrl', 'quantity', 'weightKg',
+          'purchaseMode', 'unitPrice', 'totalPurchasePrice', 'shipping', 'taxes',
+          'marketingValue', 'marketingMode', 'marketingPerUnit', 'marketingTotal',
+          'deliveryFee', 'pricingMode', 'markupPercentage', 'definedSalePrice',
+          'totalPurchaseOnly', 'totalPurchase', 'unitCostBase', 'unitCostWithMarketing',
+          'unitCostTotal', 'salePrice', 'effectiveMarkup', 'totalSales',
+          'netProfit', 'netProfitPerUnit', 'totalExpenses', 'roiPercentage',
+          'realMarginPercentage', 'transitType', 'status', 'expectedArrivalDate',
+          'arrivedAt', 'createdAt', 'updatedAt'
+        ])
+        && hasValidPricingMetrics(data)
+        && data.sourceCalculationId is string && data.sourceCalculationId.size() <= 128
+        && data.transitType is string && data.transitType in ['lote', 'dispositivo']
+        && data.status is string && data.status in ['em_transito', 'chegado']
+        && data.expectedArrivalDate is string && data.expectedArrivalDate.size() <= 40
+        && data.arrivedAt is string && data.arrivedAt.size() <= 40;
     }
 
     // Leads Collection
@@ -111,6 +202,73 @@ service cloud.firestore {
     // Connection Test Collection
     match /test/{testId} {
       allow read: if true;
+    }
+
+    // Standalone Pricing Calculator & Qualification Collection (Owner-isolated)
+    match /pricingCalculations/{calcId} {
+      allow get: if isSignedIn() && isValidId(calcId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isSignedIn()
+        && isValidId(calcId)
+        && isValidPricingCalculation(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(calcId)
+        && isValidPricingCalculation(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['historyStatus', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly([
+            'productName', 'productUrl', 'quantity', 'weightKg',
+            'purchaseMode', 'unitPrice', 'totalPurchasePrice', 'shipping', 'taxes',
+            'marketingValue', 'marketingMode', 'marketingPerUnit', 'marketingTotal',
+            'deliveryFee', 'pricingMode', 'markupPercentage', 'definedSalePrice',
+            'totalPurchaseOnly', 'totalPurchase', 'unitCostBase', 'unitCostWithMarketing',
+            'unitCostTotal', 'salePrice', 'effectiveMarkup', 'totalSales',
+            'netProfit', 'netProfitPerUnit', 'totalExpenses', 'roiPercentage',
+            'realMarginPercentage', 'historyStatus', 'updatedAt'
+          ])
+        );
+      allow delete: if isSignedIn() && isValidId(calcId) && existing().ownerId == request.auth.uid;
+    }
+
+    // Standalone Transit Control Collection (Owner-isolated)
+    match /transitItems/{itemId} {
+      allow get: if isSignedIn() && isValidId(itemId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isSignedIn()
+        && isValidId(itemId)
+        && isValidTransitItem(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(itemId)
+        && isValidTransitItem(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'arrivedAt', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly([
+            'sourceCalculationId', 'productName', 'productUrl', 'quantity', 'weightKg',
+            'purchaseMode', 'unitPrice', 'totalPurchasePrice', 'shipping', 'taxes',
+            'marketingValue', 'marketingMode', 'marketingPerUnit', 'marketingTotal',
+            'deliveryFee', 'pricingMode', 'markupPercentage', 'definedSalePrice',
+            'totalPurchaseOnly', 'totalPurchase', 'unitCostBase', 'unitCostWithMarketing',
+            'unitCostTotal', 'salePrice', 'effectiveMarkup', 'totalSales',
+            'netProfit', 'netProfitPerUnit', 'totalExpenses', 'roiPercentage',
+            'realMarginPercentage', 'transitType', 'status', 'expectedArrivalDate',
+            'arrivedAt', 'updatedAt'
+          ])
+        );
+      allow delete: if isSignedIn() && isValidId(itemId) && existing().ownerId == request.auth.uid;
     }
   }
 }

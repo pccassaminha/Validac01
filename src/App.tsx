@@ -122,6 +122,8 @@ import { ProspectLead } from "./services/geminiProspecting";
 import { sendMetaConversionEvent } from "./services/metaIntegration";
 import { WhatsAppActionModal, WhatsAppModalData } from "./components/WhatsAppActionModal";
 import { PWAInstallButton } from "./components/PWAInstallButton";
+import { StandalonePricingAuth } from "./components/StandalonePricingAuth";
+import { StandalonePricingApp } from "./components/StandalonePricingApp";
 
 // ==========================================
 // MÁQUINA DE GROWTH: Configuração de Pixels
@@ -515,13 +517,20 @@ function AccordionItem({
 export default function App() {
   const [view, setView] = useState<string>(() => {
     const pathname = window.location.pathname.toLowerCase();
+    const params = new URLSearchParams(window.location.search);
+    if (
+      pathname === "/calculadora/validas.shop" ||
+      pathname === "/calculadora/validas.shop/" ||
+      params.get("app") === "calculadora-validas"
+    ) {
+      return "standalone-calculator";
+    }
     if (pathname === "/admin" || pathname === "/admin/") {
       return "admin";
     }
     if (pathname === "/calculadora" || pathname === "/calculadora/") {
       return "admin";
     }
-    const params = new URLSearchParams(window.location.search);
     const product = params.get("product");
     const viewParam = params.get("view");
     if (product === "visor-automovel" || product === "visor" || viewParam === "sales-visor-automovel") return "sales-visor-automovel";
@@ -532,9 +541,24 @@ export default function App() {
     if (product === "base-movel" || product === "base-movel-360") return "sales-base-movel";
     if (product === "camisa-seda") return "sales-camisa-seda";
     const storedView = localStorage.getItem("validaC_current_view");
-    if (storedView) return storedView;
+    if (storedView && storedView !== "standalone-calculator") return storedView;
     return "home";
   });
+  const [standaloneTheme, setStandaloneTheme] = useState<"light" | "dark">(() => {
+    try {
+      const saved = localStorage.getItem("calc_standalone_theme");
+      return saved === "dark" ? "dark" : "light";
+    } catch {
+      return "light";
+    }
+  });
+  useEffect(() => {
+    if (view === "standalone-calculator") {
+      document.documentElement.classList.toggle("dark", standaloneTheme === "dark");
+    } else {
+      document.documentElement.classList.remove("dark");
+    }
+  }, [view, standaloneTheme]);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const isSalesView =
     view === "sales" ||
@@ -1261,7 +1285,12 @@ export default function App() {
   useEffect(() => {
     const handlePopState = () => {
       const pathname = window.location.pathname.toLowerCase();
-      if (pathname === "/admin" || pathname === "/admin/") {
+      if (
+        pathname === "/calculadora/validas.shop" ||
+        pathname === "/calculadora/validas.shop/"
+      ) {
+        setView("standalone-calculator");
+      } else if (pathname === "/admin" || pathname === "/admin/") {
         setView("admin");
       } else if (pathname === "/calculadora" || pathname === "/calculadora/") {
         setView("admin");
@@ -1273,6 +1302,14 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (view === "standalone-calculator") {
+      document.title = "Calculadora & Gestão de Custos";
+      if (window.location.pathname.toLowerCase() !== "/calculadora/validas.shop") {
+        window.history.pushState({}, "", "/calculadora/validas.shop");
+      }
+      return;
+    }
+
     localStorage.setItem("validaC_current_view", view);
 
     if (view === "admin" && adminSubView === "calculadora") {
@@ -1288,7 +1325,9 @@ export default function App() {
       }
       return;
     } else if (
-      (window.location.pathname === "/calculadora" || window.location.pathname === "/admin") &&
+      (window.location.pathname === "/calculadora" ||
+        window.location.pathname === "/admin" ||
+        window.location.pathname.toLowerCase() === "/calculadora/validas.shop") &&
       view !== "admin"
     ) {
       window.history.pushState({}, "", "/");
@@ -3163,14 +3202,65 @@ Se tiver alguma dúvida ou precisar de apoio para finalizar, responda a esta men
 
   if (isAuthLoading) {
     return (
-      <div className="min-h-screen bg-slate-950 flex items-center justify-center">
+      <div
+        className={`min-h-screen flex items-center justify-center ${
+          view === "standalone-calculator" && standaloneTheme === "light"
+            ? "bg-slate-50"
+            : "bg-slate-950"
+        }`}
+      >
         <div className="flex flex-col items-center gap-3">
-          <Loader2 className="animate-spin text-emerald-400 h-10 w-10" />
+          <Loader2
+            className={`animate-spin h-10 w-10 ${
+              view === "standalone-calculator" ? "text-violet-500" : "text-emerald-400"
+            }`}
+          />
           <p className="text-sm font-bold text-slate-400 font-mono">
             A carregar sessão...
           </p>
         </div>
       </div>
+    );
+  }
+
+  if (view === "standalone-calculator") {
+    const toggleStandaloneTheme = () => {
+      setStandaloneTheme((prev) => {
+        const next = prev === "dark" ? "light" : "dark";
+        try {
+          localStorage.setItem("calc_standalone_theme", next);
+        } catch {
+          // ignore storage errors
+        }
+        return next;
+      });
+    };
+
+    if (!isAuthenticated || !auth.currentUser) {
+      return (
+        <StandalonePricingAuth
+          theme={standaloneTheme}
+          onToggleTheme={toggleStandaloneTheme}
+        />
+      );
+    }
+
+    if (userStatus === "blocked") {
+      return (
+        <StandalonePricingAuth
+          theme={standaloneTheme}
+          onToggleTheme={toggleStandaloneTheme}
+          blockedMessage="Esta conta encontra-se suspensa pelo administrador."
+        />
+      );
+    }
+
+    return (
+      <StandalonePricingApp
+        user={auth.currentUser}
+        theme={standaloneTheme}
+        onToggleTheme={toggleStandaloneTheme}
+      />
     );
   }
 
