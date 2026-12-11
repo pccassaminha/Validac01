@@ -4,6 +4,7 @@ import {
   Sparkles,
   Share2,
   Calculator,
+  KeyRound,
   Eye,
   EyeOff,
   Download,
@@ -12,7 +13,7 @@ import {
   ArrowUpRight
 } from "lucide-react";
 
-export type AdminSubViewType = "leads" | "prospeccao" | "meta" | "calculadora";
+export type AdminSubViewType = "leads" | "prospeccao" | "meta" | "credenciais" | "calculadora";
 
 interface AdminSubNavProps {
   currentSubView: AdminSubViewType;
@@ -34,7 +35,7 @@ export const AdminSubNav: React.FC<AdminSubNavProps> = ({
   const [copiedCalcLink, setCopiedCalcLink] = useState(false);
 
   const handleCopyStandaloneCalcLink = async () => {
-    const shareUrl = `${window.location.origin}/calculadora`;
+    const shareUrl = `${window.location.origin}/?calculadora0`;
     try {
       await navigator.clipboard.writeText(shareUrl);
       setCopiedCalcLink(true);
@@ -109,7 +110,20 @@ export const AdminSubNav: React.FC<AdminSubNavProps> = ({
             <span>Conexão Meta (Oficial)</span>
           </button>
 
-          {/* 4. Calculadora */}
+          {/* 4. Credenciais Calculadora (Restrito Admin) */}
+          <button
+            onClick={() => onNavigateSubView("credenciais")}
+            className={`px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+              currentSubView === "credenciais"
+                ? "bg-violet-600 text-white shadow-md shadow-violet-600/30"
+                : "text-slate-400 hover:text-white hover:bg-slate-800/80"
+            }`}
+          >
+            <KeyRound size={15} />
+            <span>Credenciais Calculadora</span>
+          </button>
+
+          {/* 5. Calculadora */}
           <button
             onClick={() => onNavigateSubView("calculadora")}
             className={`px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
@@ -123,7 +137,7 @@ export const AdminSubNav: React.FC<AdminSubNavProps> = ({
           </button>
         </div>
 
-        {/* Quick Utilities (Copy Standalone Calc Link, Hide Phones & Export) */}
+        {/* Quick Utilities (Open In-App, Copy Standalone Calc Link, Hide Phones & Export) */}
         <div className="flex items-center gap-1.5 shrink-0 border-l border-slate-800 pl-2">
           <button
             type="button"
@@ -143,7 +157,7 @@ export const AdminSubNav: React.FC<AdminSubNavProps> = ({
                 ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/40"
                 : "bg-violet-600/20 text-violet-300 border-violet-500/30 hover:bg-violet-600/30 hover:text-white"
             }`}
-            title="Copiar link exclusivo da Calculadora (/calculadora)"
+            title="Copiar link partilhável da Calculadora (/?calculadora0)"
           >
             {copiedCalcLink ? <Check size={15} /> : <Copy size={15} />}
             <span className="hidden sm:inline">

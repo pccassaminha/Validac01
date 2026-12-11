@@ -188,6 +188,35 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "CalculatorProfile": {
+      "title": "Calculator Buyer Profile",
+      "description": "Buyer account profile created by administrator to grant isolated access to the standalone calculator",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "planNote": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["active", "suspended"] },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "createdByEmail": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "timestamp" },
+        "updatedAt": { "type": "timestamp" }
+      },
+      "required": [
+        "uid",
+        "name",
+        "email",
+        "phone",
+        "planNote",
+        "status",
+        "createdByUid",
+        "createdByEmail",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -198,6 +227,10 @@
     "settings/{settingId}": {
       "schema": { "$ref": "#/entities/Setting" },
       "description": "Global configuration settings."
+    },
+    "calculatorProfiles/{userId}": {
+      "schema": { "$ref": "#/entities/CalculatorProfile" },
+      "description": "Admin-provisioned buyer profiles with isolated access to the standalone pricing calculator."
     },
     "pricingCalculations/{calcId}": {
       "schema": { "$ref": "#/entities/PricingCalculation" },

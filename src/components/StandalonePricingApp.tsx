@@ -40,7 +40,6 @@ import {
   RotateCcw,
   PackageCheck,
   AlertTriangle,
-  ArrowLeft,
   ArrowRight,
   Loader2,
   CheckSquare,
@@ -81,9 +80,9 @@ type ActiveTab =
 
 interface StandalonePricingAppProps {
   user: FirebaseUser;
+  profileName?: string;
   theme: "light" | "dark";
   onToggleTheme: () => void;
-  onBackToAdmin?: () => void;
 }
 
 function buildPricingFields(
@@ -152,9 +151,9 @@ function formatNumInput(value: number): string {
 
 export const StandalonePricingApp: React.FC<StandalonePricingAppProps> = ({
   user,
+  profileName,
   theme,
   onToggleTheme,
-  onBackToAdmin,
 }) => {
   const isDark = theme === "dark";
 
@@ -899,7 +898,7 @@ export const StandalonePricingApp: React.FC<StandalonePricingAppProps> = ({
                   Calculadora &amp; Gestão de Custos
                 </h1>
                 <p className={`text-[11px] truncate ${mutedText}`}>
-                  {user.displayName || user.email} • Moeda: Kz
+                  {profileName || user.displayName || user.email} • Moeda: Kz
                 </p>
               </div>
             </div>
@@ -948,22 +947,6 @@ export const StandalonePricingApp: React.FC<StandalonePricingAppProps> = ({
               >
                 {isDark ? <Sun size={16} /> : <Moon size={16} />}
               </button>
-
-              {onBackToAdmin && (
-                <button
-                  type="button"
-                  onClick={onBackToAdmin}
-                  className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer ${
-                    isDark
-                      ? "bg-slate-900 border-slate-800 text-slate-200 hover:bg-slate-800"
-                      : "bg-white border-slate-200 text-slate-700 hover:bg-slate-100"
-                  }`}
-                  title="Voltar ao painel administrativo"
-                >
-                  <ArrowLeft size={14} />
-                  <span className="hidden sm:inline">Painel</span>
-                </button>
-              )}
 
               <button
                 type="button"

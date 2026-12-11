@@ -18,12 +18,20 @@ service cloud.firestore {
     function isSignedIn() { return request.auth != null; }
     
     function isAdmin() {
-      // Check if user is signed in and has the specific admin email or is an approved user in the database
+      // Check if user is signed in and has the specific admin email or is an approved Valida C admin user
       return isSignedIn() && (
         request.auth.token.email.lower() == "grupocassaminha@gmail.com" || 
         request.auth.token.email.lower() == "grupocasssaminha@gmail.com" || 
         request.auth.token.email.lower() == "exportacoes.extras@gmail.com" ||
         (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == "approved")
+      );
+    }
+
+    function hasCalculatorAccess() {
+      return isAdmin() || (
+        isSignedIn() &&
+        exists(/databases/$(database)/documents/calculatorProfiles/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/calculatorProfiles/$(request.auth.uid)).data.status == 'active'
       );
     }
 
@@ -61,6 +69,25 @@ service cloud.firestore {
         && data.email is string && data.email.size() > 0 && data.email.size() <= 100
         && data.status is string && data.status in ['pending', 'approved', 'blocked', 'expired']
         && data.createdAt == existing().createdAt;
+    }
+
+    function isValidCalculatorProfile(data) {
+      return data.keys().hasAll([
+          'uid', 'name', 'email', 'phone', 'planNote', 'status',
+          'createdByUid', 'createdByEmail', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'name', 'email', 'phone', 'planNote', 'status',
+          'createdByUid', 'createdByEmail', 'createdAt', 'updatedAt'
+        ])
+        && data.uid is string && data.uid.size() > 0 && data.uid.size() <= 128
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 100
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 120
+        && data.phone is string && data.phone.size() <= 40
+        && data.planNote is string && data.planNote.size() <= 120
+        && data.status is string && data.status in ['active', 'suspended']
+        && data.createdByUid is string && data.createdByUid.size() > 0 && data.createdByUid.size() <= 128
+        && data.createdByEmail is string && data.createdByEmail.size() <= 120;
     }
 
     // Common numeric & string validator for PricingCalculation fields
@@ -156,46 +183,34 @@ service cloud.firestore {
 
     // Leads Collection
     match /leads/{leadId} {
-      // Only Admins can list and get the leads
       allow get, list: if isAdmin();
-
-      // Anyone can submit a lead (unauthenticated creation is allowed for public forms)
       allow create: if isValidId(leadId) && isValidLead(incoming());
-
-      // allow status or doubleCheck updates, or full updates by admin
       allow update: if isValidLeadUpdate(incoming())
         && (
           isAdmin()
           || incoming().diff(existing()).affectedKeys().hasOnly(['status', 'doubleCheck', 'verified2x'])
         );
-
-      // Only Admins can delete
       allow delete: if isAdmin() && isValidId(leadId);
     }
 
-    // Users Collection
+    // Users Collection (Valida C Admin & Staff)
     match /users/{userId} {
       allow read: if isSignedIn() && (request.auth.uid == userId || isAdmin());
-      
-      // Users can only create their own document on registering
-      allow create: if isSignedIn() && ((request.auth.uid == userId && isValidUser(incoming())) || (isAdmin() && isValidUser(incoming())));
-
-      // Only admins can update the user details (or the user themselves)
+      allow create: if isSignedIn() && (
+        (request.auth.uid == userId && isValidUser(incoming()) && incoming().status == 'pending') ||
+        (isAdmin() && isValidUser(incoming()))
+      );
       allow update: if isSignedIn() && (
         (isAdmin() && isValidUserUpdate(incoming()) && (incoming().diff(existing()).affectedKeys().hasOnly(['status']) || incoming().diff(existing()).affectedKeys().hasOnly([]))) ||
         (request.auth.uid == userId && isValidUserUpdate(incoming()) && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'email']))
       );
-
       allow list: if isAdmin();
       allow delete: if isAdmin();
     }
 
     // Settings Collection
     match /settings/{settingId} {
-      // Readable by anyone (to load tracking config)
       allow read: if true;
-      
-      // Only Admins can modify settings
       allow write: if isAdmin();
     }
 
@@ -204,17 +219,38 @@ service cloud.firestore {
       allow read: if true;
     }
 
-    // Standalone Pricing Calculator & Qualification Collection (Owner-isolated)
+    // Calculator Buyer Profiles (Provisioned solely by Valida C Admin)
+    match /calculatorProfiles/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidId(userId)
+        && isValidCalculatorProfile(incoming())
+        && incoming().uid == userId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(userId)
+        && isValidCalculatorProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'planNote', 'status', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // Standalone Pricing Calculator & Qualification Collection (Owner-isolated + Licensed)
     match /pricingCalculations/{calcId} {
-      allow get: if isSignedIn() && isValidId(calcId) && existing().ownerId == request.auth.uid;
-      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
-      allow create: if isSignedIn()
+      allow get: if hasCalculatorAccess() && isValidId(calcId) && existing().ownerId == request.auth.uid;
+      allow list: if hasCalculatorAccess() && existing().ownerId == request.auth.uid;
+      allow create: if hasCalculatorAccess()
         && isValidId(calcId)
         && isValidPricingCalculation(incoming())
         && incoming().ownerId == request.auth.uid
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
-      allow update: if isSignedIn()
+      allow update: if hasCalculatorAccess()
         && isValidId(calcId)
         && isValidPricingCalculation(incoming())
         && existing().ownerId == request.auth.uid
@@ -234,20 +270,20 @@ service cloud.firestore {
             'realMarginPercentage', 'historyStatus', 'updatedAt'
           ])
         );
-      allow delete: if isSignedIn() && isValidId(calcId) && existing().ownerId == request.auth.uid;
+      allow delete: if hasCalculatorAccess() && isValidId(calcId) && existing().ownerId == request.auth.uid;
     }
 
-    // Standalone Transit Control Collection (Owner-isolated)
+    // Standalone Transit Control Collection (Owner-isolated + Licensed)
     match /transitItems/{itemId} {
-      allow get: if isSignedIn() && isValidId(itemId) && existing().ownerId == request.auth.uid;
-      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
-      allow create: if isSignedIn()
+      allow get: if hasCalculatorAccess() && isValidId(itemId) && existing().ownerId == request.auth.uid;
+      allow list: if hasCalculatorAccess() && existing().ownerId == request.auth.uid;
+      allow create: if hasCalculatorAccess()
         && isValidId(itemId)
         && isValidTransitItem(incoming())
         && incoming().ownerId == request.auth.uid
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
-      allow update: if isSignedIn()
+      allow update: if hasCalculatorAccess()
         && isValidId(itemId)
         && isValidTransitItem(incoming())
         && existing().ownerId == request.auth.uid
@@ -268,7 +304,7 @@ service cloud.firestore {
             'arrivedAt', 'updatedAt'
           ])
         );
-      allow delete: if isSignedIn() && isValidId(itemId) && existing().ownerId == request.auth.uid;
+      allow delete: if hasCalculatorAccess() && isValidId(itemId) && existing().ownerId == request.auth.uid;
     }
   }
 }

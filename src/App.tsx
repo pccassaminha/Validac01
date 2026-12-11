@@ -17,6 +17,7 @@ import {
   X,
   ArrowLeft,
   Lock,
+  KeyRound,
   Loader2,
   Info,
   Star,
@@ -123,6 +124,7 @@ import { WhatsAppActionModal, WhatsAppModalData } from "./components/WhatsAppAct
 import { PWAInstallButton } from "./components/PWAInstallButton";
 import { StandalonePricingAuth } from "./components/StandalonePricingAuth";
 import { StandalonePricingApp } from "./components/StandalonePricingApp";
+import { CalculatorCredentialsView } from "./components/CalculatorCredentialsView";
 
 // ==========================================
 // MÁQUINA DE GROWTH: Configuração de Pixels
@@ -518,14 +520,17 @@ export default function App() {
     const pathname = window.location.pathname.toLowerCase();
     const params = new URLSearchParams(window.location.search);
     if (
+      params.has("calculadora0") ||
+      params.get("app") === "calculadora0" ||
+      params.get("app") === "calculadora-validas" ||
+      pathname === "/calculadora0" ||
+      pathname === "/calculadora0/" ||
       pathname === "/calculadora01" ||
       pathname === "/calculadora01/" ||
       pathname === "/calculadora" ||
       pathname === "/calculadora/" ||
       pathname === "/calculadora/validas.shop" ||
-      pathname === "/calculadora/validas.shop/" ||
-      params.get("app") === "calculadora01" ||
-      params.get("app") === "calculadora-validas"
+      pathname === "/calculadora/validas.shop/"
     ) {
       return "standalone-calculator";
     }
@@ -553,7 +558,6 @@ export default function App() {
       return "light";
     }
   });
-  const [openedCalcFromAdmin, setOpenedCalcFromAdmin] = useState(false);
   useEffect(() => {
     if (view === "standalone-calculator") {
       document.documentElement.classList.toggle("dark", standaloneTheme === "dark");
@@ -1094,6 +1098,10 @@ export default function App() {
   const [userStatus, setUserStatus] = useState<
     "pending" | "approved" | "blocked" | "expired" | null
   >(null);
+  const [calcAccessStatus, setCalcAccessStatus] = useState<
+    "active" | "suspended" | "unauthorized" | null
+  >(null);
+  const [calcProfileName, setCalcProfileName] = useState("");
   const [loginEmail, setLoginEmail] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
   const [loginError, setLoginError] = useState("");
@@ -1129,6 +1137,9 @@ export default function App() {
     }
     if (pathname === "/meta" || pathname === "/meta/") {
       return "meta";
+    }
+    if (pathname === "/credenciais" || pathname === "/credenciais/") {
+      return "credenciais";
     }
     return "leads";
   });
@@ -1284,7 +1295,13 @@ export default function App() {
   useEffect(() => {
     const handlePopState = () => {
       const pathname = window.location.pathname.toLowerCase();
+      const params = new URLSearchParams(window.location.search);
       if (
+        params.has("calculadora0") ||
+        params.get("app") === "calculadora0" ||
+        params.get("app") === "calculadora-validas" ||
+        pathname === "/calculadora0" ||
+        pathname === "/calculadora0/" ||
         pathname === "/calculadora01" ||
         pathname === "/calculadora01/" ||
         pathname === "/calculadora" ||
@@ -1304,8 +1321,9 @@ export default function App() {
   useEffect(() => {
     if (view === "standalone-calculator") {
       document.title = "Calculadora & Gestão de Custos";
-      if (window.location.pathname.toLowerCase() !== "/calculadora") {
-        window.history.pushState({}, "", "/calculadora");
+      const currentFull = `${window.location.pathname}${window.location.search}`.toLowerCase();
+      if (currentFull !== "/?calculadora0") {
+        window.history.pushState({}, "", "/?calculadora0");
       }
       return;
     }
@@ -1319,7 +1337,8 @@ export default function App() {
       }
       return;
     } else if (
-      (window.location.pathname.toLowerCase() === "/calculadora01" ||
+      (window.location.pathname.toLowerCase() === "/calculadora0" ||
+        window.location.pathname.toLowerCase() === "/calculadora01" ||
         window.location.pathname.toLowerCase() === "/calculadora" ||
         window.location.pathname.toLowerCase() === "/admin" ||
         window.location.pathname.toLowerCase() === "/calculadora/validas.shop") &&
@@ -1372,7 +1391,9 @@ export default function App() {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
       if (user) {
         setIsAuthenticated(true);
-        // Load user DB object to check status
+        let resolvedAdminStatus: "pending" | "approved" | "blocked" | "expired" = "pending";
+        let resolvedUserName = user.displayName || "";
+        // Load user DB object to check Valida C Admin status
         try {
           let userDoc;
           try {
@@ -1392,6 +1413,7 @@ export default function App() {
             const data = userDoc.data();
             let finalStatus = data.status || "pending";
             const finalName = data.name || user.displayName || "";
+            resolvedUserName = finalName;
             setUserName(finalName);
 
             if (
@@ -1409,18 +1431,18 @@ export default function App() {
               if (now > exp) finalStatus = "expired";
             }
 
+            resolvedAdminStatus = finalStatus as any;
             setUserStatus(finalStatus as any);
-            // Cache in localStorage
             localStorage.setItem(`validaC_user_status_${user.uid}`, finalStatus);
             localStorage.setItem(`validaC_user_name_${user.uid}`, finalName);
           } else {
-            // Document doesn't exist or cache missed
-            // Let's check localStorage cache first
             const cachedStatus = localStorage.getItem(`validaC_user_status_${user.uid}`);
             const cachedName = localStorage.getItem(`validaC_user_name_${user.uid}`);
             if (cachedStatus) {
+              resolvedAdminStatus = cachedStatus as any;
+              resolvedUserName = cachedName || user.displayName || "";
               setUserStatus(cachedStatus as any);
-              setUserName(cachedName || user.displayName || "");
+              setUserName(resolvedUserName);
             } else {
               setUserName(user.displayName || "");
               let finalStatus = "pending";
@@ -1431,6 +1453,7 @@ export default function App() {
               ) {
                 finalStatus = "approved";
               }
+              resolvedAdminStatus = finalStatus as any;
               setUserStatus(finalStatus as any);
               localStorage.setItem(`validaC_user_status_${user.uid}`, finalStatus);
               localStorage.setItem(`validaC_user_name_${user.uid}`, user.displayName || "");
@@ -1442,8 +1465,10 @@ export default function App() {
           const cachedStatus = localStorage.getItem(`validaC_user_status_${user.uid}`);
           const cachedName = localStorage.getItem(`validaC_user_name_${user.uid}`);
           if (cachedStatus) {
+            resolvedAdminStatus = cachedStatus as any;
+            resolvedUserName = cachedName || user.displayName || "";
             setUserStatus(cachedStatus as any);
-            setUserName(cachedName || user.displayName || "");
+            setUserName(resolvedUserName);
           } else {
             setUserName(user.displayName || "");
             if (
@@ -1451,9 +1476,56 @@ export default function App() {
               user.email?.toLowerCase() === "grupocassaminha@gmail.com" ||
               user.email?.toLowerCase() === "grupocasssaminha@gmail.com"
             ) {
+              resolvedAdminStatus = "approved";
               setUserStatus("approved");
             } else {
+              resolvedAdminStatus = "pending";
               setUserStatus("pending");
+            }
+          }
+        }
+
+        // Load isolated Calculator Buyer Profile & License Check
+        if (resolvedAdminStatus === "approved") {
+          setCalcAccessStatus("active");
+          setCalcProfileName(resolvedUserName || user.displayName || "Administrador");
+        } else {
+          try {
+            let calcProfileDoc = null;
+            try {
+              calcProfileDoc = await getDoc(doc(db, "calculatorProfiles", user.uid));
+            } catch {
+              try {
+                calcProfileDoc = await getDocFromCache(doc(db, "calculatorProfiles", user.uid));
+              } catch {
+                calcProfileDoc = null;
+              }
+            }
+            if (!isMounted) return;
+
+            if (calcProfileDoc && calcProfileDoc.exists()) {
+              const pData = calcProfileDoc.data();
+              const nextCalcStatus = pData.status === "suspended" ? "suspended" : "active";
+              const pName = pData.name || user.displayName || user.email || "";
+              setCalcAccessStatus(nextCalcStatus);
+              setCalcProfileName(pName);
+              localStorage.setItem(`validaC_calc_status_${user.uid}`, nextCalcStatus);
+              localStorage.setItem(`validaC_calc_name_${user.uid}`, pName);
+            } else {
+              setCalcAccessStatus("unauthorized");
+              setCalcProfileName(user.displayName || "");
+              localStorage.removeItem(`validaC_calc_status_${user.uid}`);
+            }
+          } catch {
+            if (!isMounted) return;
+            const cachedCalcStatus = localStorage.getItem(`validaC_calc_status_${user.uid}`);
+            const cachedCalcName = localStorage.getItem(`validaC_calc_name_${user.uid}`);
+            if (cachedCalcStatus === "active" || cachedCalcStatus === "suspended") {
+              setCalcAccessStatus(cachedCalcStatus);
+              setCalcProfileName(cachedCalcName || user.displayName || "");
+            } else {
+              setCalcAccessStatus("unauthorized");
+              setCalcProfileName(user.displayName || "");
             }
           }
         }
@@ -1461,6 +1533,8 @@ export default function App() {
         setIsAuthenticated(false);
         setUserStatus(null);
         setUserName("");
+        setCalcAccessStatus(null);
+        setCalcProfileName("");
       }
       setIsAuthLoading(false);
     });
@@ -3240,12 +3314,43 @@ Se tiver alguma dúvida ou precisar de apoio para finalizar, responda a esta men
       );
     }
 
-    if (userStatus === "blocked") {
+    if (calcAccessStatus === null) {
+      return (
+        <div
+          className={`min-h-screen flex items-center justify-center ${
+            standaloneTheme === "light" ? "bg-slate-50" : "bg-slate-950"
+          }`}
+        >
+          <div className="flex flex-col items-center gap-3">
+            <Loader2 className="animate-spin h-10 w-10 text-violet-500" />
+            <p className="text-sm font-bold text-slate-400 font-mono">
+              A verificar credenciais da conta...
+            </p>
+          </div>
+        </div>
+      );
+    }
+
+    if (calcAccessStatus === "suspended") {
       return (
         <StandalonePricingAuth
           theme={standaloneTheme}
           onToggleTheme={toggleStandaloneTheme}
-          blockedMessage="Esta conta encontra-se suspensa pelo administrador."
+          blockedMessage="O seu acesso à Calculadora encontra-se suspenso pelo administrador."
+          signedInEmail={auth.currentUser.email}
+          onSignOut={() => signOut(auth)}
+        />
+      );
+    }
+
+    if (calcAccessStatus === "unauthorized") {
+      return (
+        <StandalonePricingAuth
+          theme={standaloneTheme}
+          onToggleTheme={toggleStandaloneTheme}
+          blockedMessage="Esta conta não possui credenciais ativas para a Calculadora. Entre com o email e a palavra-passe criados pelo administrador."
+          signedInEmail={auth.currentUser.email}
+          onSignOut={() => signOut(auth)}
         />
       );
     }
@@ -3253,16 +3358,9 @@ Se tiver alguma dúvida ou precisar de apoio para finalizar, responda a esta men
     return (
       <StandalonePricingApp
         user={auth.currentUser}
+        profileName={calcProfileName}
         theme={standaloneTheme}
         onToggleTheme={toggleStandaloneTheme}
-        onBackToAdmin={
-          openedCalcFromAdmin
-            ? () => {
-                setOpenedCalcFromAdmin(false);
-                setView("admin");
-              }
-            : undefined
-        }
       />
     );
   }
@@ -3506,7 +3604,16 @@ Se tiver alguma dúvida ou precisar de apoio para finalizar, responda a esta men
                               <button
                                 onClick={() => {
                                   setIsDropdownOpen(false);
-                                  setOpenedCalcFromAdmin(true);
+                                  setView("admin");
+                                  setAdminSubView("credenciais");
+                                }}
+                                className="w-full flex items-center gap-3 px-3 py-2.5 text-sm font-bold text-violet-300 hover:text-white hover:bg-violet-900/40 rounded-xl transition-colors text-left"
+                              >
+                                <KeyRound size={16} className="text-violet-400" /> Credenciais Calculadora
+                              </button>
+                              <button
+                                onClick={() => {
+                                  setIsDropdownOpen(false);
                                   setView("standalone-calculator");
                                 }}
                                 className="w-full flex items-center gap-3 px-3 py-2.5 text-sm font-bold text-amber-400 hover:text-amber-300 hover:bg-slate-700/80 rounded-xl transition-colors text-left"
@@ -6029,7 +6136,6 @@ Se tiver alguma dúvida ou precisar de apoio para finalizar, responda a esta men
                 currentSubView={adminSubView}
                 onNavigateSubView={(subView) => {
                   if (subView === "calculadora") {
-                    setOpenedCalcFromAdmin(true);
                     setView("standalone-calculator");
                   } else {
                     setAdminSubView(subView);
@@ -6066,7 +6172,6 @@ Se tiver alguma dúvida ou precisar de apoio para finalizar, responda a esta men
                 currentSubView={adminSubView}
                 onNavigateSubView={(subView) => {
                   if (subView === "calculadora") {
-                    setOpenedCalcFromAdmin(true);
                     setView("standalone-calculator");
                   } else {
                     setAdminSubView(subView);
@@ -6078,6 +6183,27 @@ Se tiver alguma dúvida ou precisar de apoio para finalizar, responda a esta men
                 leadsCount={adminData.length}
               />
               <MetaConnectionHub isDark={isDark} />
+            </div>
+          ) : adminSubView === "credenciais" ? (
+            <div className="animate-fadeIn">
+              <AdminSubNav
+                currentSubView={adminSubView}
+                onNavigateSubView={(subView) => {
+                  if (subView === "calculadora") {
+                    setView("standalone-calculator");
+                  } else {
+                    setAdminSubView(subView);
+                  }
+                }}
+                hidePhones={hidePhones}
+                onToggleHidePhones={() => setHidePhones(!hidePhones)}
+                onOpenExport={handleExportCSV}
+                leadsCount={adminData.length}
+              />
+              <CalculatorCredentialsView
+                isDark={isDark}
+                currentUser={auth.currentUser}
+              />
             </div>
           ) : (
             <>
@@ -6092,7 +6218,6 @@ Se tiver alguma dúvida ou precisar de apoio para finalizar, responda a esta men
                   currentSubView={adminSubView}
                   onNavigateSubView={(subView) => {
                     if (subView === "calculadora") {
-                      setOpenedCalcFromAdmin(true);
                       setView("standalone-calculator");
                     } else {
                       setAdminSubView(subView);
