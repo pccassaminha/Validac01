@@ -518,10 +518,13 @@ export default function App() {
     const pathname = window.location.pathname.toLowerCase();
     const params = new URLSearchParams(window.location.search);
     if (
+      pathname === "/calculadora01" ||
+      pathname === "/calculadora01/" ||
       pathname === "/calculadora" ||
       pathname === "/calculadora/" ||
       pathname === "/calculadora/validas.shop" ||
       pathname === "/calculadora/validas.shop/" ||
+      params.get("app") === "calculadora01" ||
       params.get("app") === "calculadora-validas"
     ) {
       return "standalone-calculator";
@@ -1281,6 +1284,8 @@ export default function App() {
     const handlePopState = () => {
       const pathname = window.location.pathname.toLowerCase();
       if (
+        pathname === "/calculadora01" ||
+        pathname === "/calculadora01/" ||
         pathname === "/calculadora" ||
         pathname === "/calculadora/" ||
         pathname === "/calculadora/validas.shop" ||
@@ -1313,8 +1318,9 @@ export default function App() {
       }
       return;
     } else if (
-      (window.location.pathname === "/calculadora" ||
-        window.location.pathname === "/admin" ||
+      (window.location.pathname.toLowerCase() === "/calculadora01" ||
+        window.location.pathname.toLowerCase() === "/calculadora" ||
+        window.location.pathname.toLowerCase() === "/admin" ||
         window.location.pathname.toLowerCase() === "/calculadora/validas.shop") &&
       view !== "admin"
     ) {
