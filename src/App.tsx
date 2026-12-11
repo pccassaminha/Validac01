@@ -1099,7 +1099,7 @@ export default function App() {
     "pending" | "approved" | "blocked" | "expired" | null
   >(null);
   const [calcAccessStatus, setCalcAccessStatus] = useState<
-    "active" | "suspended" | "unauthorized" | null
+    "active" | "pending" | "blocked" | "unauthorized" | null
   >(null);
   const [calcProfileName, setCalcProfileName] = useState("");
   const [loginEmail, setLoginEmail] = useState("");
@@ -1348,6 +1348,8 @@ export default function App() {
     }
 
     const params = new URLSearchParams(window.location.search);
+    params.delete("calculadora0");
+    params.delete("app");
     if (view === "sales-visor-automovel") {
       params.set("product", "visor-automovel");
       document.title = "Visor Automóvel Anti-Encandeamento 2 em 1 | 17.000 Kz";
@@ -1505,7 +1507,13 @@ export default function App() {
 
             if (calcProfileDoc && calcProfileDoc.exists()) {
               const pData = calcProfileDoc.data();
-              const nextCalcStatus = pData.status === "suspended" ? "suspended" : "active";
+              const rawStatus = pData.status;
+              const nextCalcStatus: "active" | "pending" | "blocked" =
+                rawStatus === "active"
+                  ? "active"
+                  : rawStatus === "blocked" || rawStatus === "suspended"
+                    ? "blocked"
+                    : "pending";
               const pName = pData.name || user.displayName || user.email || "";
               setCalcAccessStatus(nextCalcStatus);
               setCalcProfileName(pName);
@@ -1520,7 +1528,11 @@ export default function App() {
             if (!isMounted) return;
             const cachedCalcStatus = localStorage.getItem(`validaC_calc_status_${user.uid}`);
             const cachedCalcName = localStorage.getItem(`validaC_calc_name_${user.uid}`);
-            if (cachedCalcStatus === "active" || cachedCalcStatus === "suspended") {
+            if (
+              cachedCalcStatus === "active" ||
+              cachedCalcStatus === "pending" ||
+              cachedCalcStatus === "blocked"
+            ) {
               setCalcAccessStatus(cachedCalcStatus);
               setCalcProfileName(cachedCalcName || user.displayName || "");
             } else {
@@ -1544,6 +1556,75 @@ export default function App() {
       unsubscribe();
     };
   }, []);
+
+  const refreshCalculatorAccess = async () => {
+    const user = auth.currentUser;
+    if (!user) return;
+    if (
+      user.email === "exportacoes.extras@gmail.com" ||
+      user.email?.toLowerCase() === "grupocassaminha@gmail.com" ||
+      user.email?.toLowerCase() === "grupocasssaminha@gmail.com" ||
+      userStatus === "approved"
+    ) {
+      setCalcAccessStatus("active");
+      return;
+    }
+    try {
+      const snap = await getDoc(doc(db, "calculatorProfiles", user.uid));
+      if (snap.exists()) {
+        const pData = snap.data();
+        const rawStatus = pData.status;
+        const nextCalcStatus: "active" | "pending" | "blocked" =
+          rawStatus === "active"
+            ? "active"
+            : rawStatus === "blocked" || rawStatus === "suspended"
+              ? "blocked"
+              : "pending";
+        const pName = pData.name || user.displayName || user.email || "";
+        setCalcAccessStatus(nextCalcStatus);
+        setCalcProfileName(pName);
+        localStorage.setItem(`validaC_calc_status_${user.uid}`, nextCalcStatus);
+        localStorage.setItem(`validaC_calc_name_${user.uid}`, pName);
+      } else {
+        setCalcAccessStatus("unauthorized");
+      }
+    } catch {
+      // ignore transient offline error
+    }
+  };
+
+  useEffect(() => {
+    if (view !== "standalone-calculator" || !isAuthenticated || !auth.currentUser) return;
+    if (userStatus === "approved") return;
+
+    const uid = auth.currentUser.uid;
+    const unsub = onSnapshot(
+      doc(db, "calculatorProfiles", uid),
+      (snap) => {
+        if (snap.exists()) {
+          const pData = snap.data() as any;
+          const rawStatus = pData.status;
+          const nextCalcStatus: "active" | "pending" | "blocked" =
+            rawStatus === "active"
+              ? "active"
+              : rawStatus === "blocked" || rawStatus === "suspended"
+                ? "blocked"
+                : "pending";
+          const pName =
+            pData.name || auth.currentUser?.displayName || auth.currentUser?.email || "";
+          setCalcAccessStatus(nextCalcStatus);
+          setCalcProfileName(pName);
+          localStorage.setItem(`validaC_calc_status_${uid}`, nextCalcStatus);
+          localStorage.setItem(`validaC_calc_name_${uid}`, pName);
+        }
+      },
+      () => {
+        // Ignore transient permission errors during signout/signup transitions
+      }
+    );
+
+    return () => unsub();
+  }, [view, isAuthenticated, userStatus]);
 
   useEffect(() => {
     if (
@@ -3310,6 +3391,7 @@ Se tiver alguma dúvida ou precisar de apoio para finalizar, responda a esta men
         <StandalonePricingAuth
           theme={standaloneTheme}
           onToggleTheme={toggleStandaloneTheme}
+          onBackToValidaHome={() => setView("home")}
         />
       );
     }
@@ -3331,14 +3413,32 @@ Se tiver alguma dúvida ou precisar de apoio para finalizar, responda a esta men
       );
     }
 
-    if (calcAccessStatus === "suspended") {
+    if (calcAccessStatus === "pending") {
       return (
         <StandalonePricingAuth
           theme={standaloneTheme}
           onToggleTheme={toggleStandaloneTheme}
-          blockedMessage="O seu acesso à Calculadora encontra-se suspenso pelo administrador."
+          statusMode="pending"
           signedInEmail={auth.currentUser.email}
+          signedInName={calcProfileName || auth.currentUser.displayName}
+          onRefreshAccess={refreshCalculatorAccess}
           onSignOut={() => signOut(auth)}
+          onBackToValidaHome={() => setView("home")}
+        />
+      );
+    }
+
+    if (calcAccessStatus === "blocked") {
+      return (
+        <StandalonePricingAuth
+          theme={standaloneTheme}
+          onToggleTheme={toggleStandaloneTheme}
+          statusMode="blocked"
+          blockedMessage="Esta conta encontra-se bloqueada pelo administrador. Contacte o suporte para desbloquear o seu acesso."
+          signedInEmail={auth.currentUser.email}
+          signedInName={calcProfileName || auth.currentUser.displayName}
+          onSignOut={() => signOut(auth)}
+          onBackToValidaHome={() => setView("home")}
         />
       );
     }
@@ -3348,9 +3448,13 @@ Se tiver alguma dúvida ou precisar de apoio para finalizar, responda a esta men
         <StandalonePricingAuth
           theme={standaloneTheme}
           onToggleTheme={toggleStandaloneTheme}
-          blockedMessage="Esta conta não possui credenciais ativas para a Calculadora. Entre com o email e a palavra-passe criados pelo administrador."
+          statusMode="unauthorized"
+          blockedMessage="Esta conta ainda não possui acesso aprovado à Calculadora. Solicite aprovação abaixo ou troque de conta."
           signedInEmail={auth.currentUser.email}
+          signedInName={calcProfileName || auth.currentUser.displayName}
+          onRefreshAccess={refreshCalculatorAccess}
           onSignOut={() => signOut(auth)}
+          onBackToValidaHome={() => setView("home")}
         />
       );
     }
@@ -3370,7 +3474,7 @@ Se tiver alguma dúvida ou precisar de apoio para finalizar, responda a esta men
     view === "auth-register" ||
     (isProtectedView && !isAuthenticated && userStatus !== undefined)
   ) {
-    if (isAuthenticated && userStatus !== undefined) {
+    if (isAuthenticated && userStatus === "approved") {
       setView("pages");
       return (
         <div className="min-h-screen bg-slate-950 flex items-center justify-center">
@@ -3378,7 +3482,7 @@ Se tiver alguma dúvida ou precisar de apoio para finalizar, responda a esta men
         </div>
       );
     }
-    if (!isAuthenticated) {
+    if (!isAuthenticated || view === "auth" || view === "auth-register") {
       return (
         <AuthView
           setView={setView}
@@ -3390,10 +3494,18 @@ Se tiver alguma dúvida ou precisar de apoio para finalizar, responda a esta men
   }
 
   if (view === "home") {
+    const isValidaApproved = isAuthenticated && userStatus === "approved";
     return (
       <HomeView
         setView={setView}
         isAuthenticated={isAuthenticated}
+        isValidaApproved={isValidaApproved}
+        onSwitchToValidaAuth={async (targetView) => {
+          if (isAuthenticated && userStatus !== "approved") {
+            await signOut(auth);
+          }
+          setView(targetView);
+        }}
         currentUser={auth.currentUser}
         userName={userName}
       />

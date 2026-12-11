@@ -85,7 +85,7 @@ service cloud.firestore {
         && data.email is string && data.email.size() >= 3 && data.email.size() <= 120
         && data.phone is string && data.phone.size() <= 40
         && data.planNote is string && data.planNote.size() <= 120
-        && data.status is string && data.status in ['active', 'suspended']
+        && data.status is string && data.status in ['pending', 'active', 'blocked', 'suspended']
         && data.createdByUid is string && data.createdByUid.size() > 0 && data.createdByUid.size() <= 128
         && data.createdByEmail is string && data.createdByEmail.size() <= 120;
     }
@@ -219,16 +219,24 @@ service cloud.firestore {
       allow read: if true;
     }
 
-    // Calculator Buyer Profiles (Provisioned solely by Valida C Admin)
+    // Calculator Buyer Profiles (Self-registered as pending, approved/blocked solely by Valida C Admin)
     match /calculatorProfiles/{userId} {
       allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
       allow list: if isAdmin();
-      allow create: if isAdmin()
+      allow create: if isSignedIn()
         && isValidId(userId)
         && isValidCalculatorProfile(incoming())
         && incoming().uid == userId
         && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            request.auth.uid == userId
+            && incoming().createdByUid == request.auth.uid
+            && incoming().status == 'pending'
+          )
+        );
       allow update: if isAdmin()
         && isValidId(userId)
         && isValidCalculatorProfile(incoming())

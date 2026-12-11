@@ -23,6 +23,7 @@ import {
   X,
   MessageCircle,
   ExternalLink,
+  Clock,
 } from "lucide-react";
 import { initializeApp, deleteApp } from "firebase/app";
 import {
@@ -52,7 +53,7 @@ export interface CalculatorBuyerProfile {
   email: string;
   phone: string;
   planNote: string;
-  status: "active" | "suspended";
+  status: "pending" | "active" | "blocked" | "suspended";
   createdByUid: string;
   createdByEmail: string;
   createdAt?: any;
@@ -114,7 +115,7 @@ export const CalculatorCredentialsView: React.FC<CalculatorCredentialsViewProps>
 
   // Search & filter
   const [searchTerm, setSearchTerm] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "suspended">("all");
+  const [statusFilter, setStatusFilter] = useState<"all" | "pending" | "active" | "blocked">("all");
 
   // Action feedback & modals
   const [toast, setToast] = useState<string | null>(null);
@@ -155,7 +156,12 @@ export const CalculatorCredentialsView: React.FC<CalculatorCredentialsViewProps>
             email: data.email || "",
             phone: data.phone || "",
             planNote: data.planNote || "",
-            status: data.status === "suspended" ? "suspended" : "active",
+            status:
+              data.status === "active"
+                ? "active"
+                : data.status === "blocked" || data.status === "suspended"
+                  ? data.status
+                  : "pending",
             createdByUid: data.createdByUid || "",
             createdByEmail: data.createdByEmail || "",
             createdAt: data.createdAt,
@@ -163,6 +169,8 @@ export const CalculatorCredentialsView: React.FC<CalculatorCredentialsViewProps>
           };
         });
         list.sort((a, b) => {
+          if (a.status === "pending" && b.status !== "pending") return -1;
+          if (a.status !== "pending" && b.status === "pending") return 1;
           const ta = a.createdAt?.toMillis ? a.createdAt.toMillis() : 0;
           const tb = b.createdAt?.toMillis ? b.createdAt.toMillis() : 0;
           return tb - ta;
@@ -179,15 +187,25 @@ export const CalculatorCredentialsView: React.FC<CalculatorCredentialsViewProps>
   }, []);
 
   const counts = useMemo(() => {
+    const pending = profiles.filter((p) => p.status === "pending").length;
     const active = profiles.filter((p) => p.status === "active").length;
-    const suspended = profiles.filter((p) => p.status === "suspended").length;
-    return { total: profiles.length, active, suspended };
+    const blocked = profiles.filter(
+      (p) => p.status === "blocked" || p.status === "suspended"
+    ).length;
+    return { total: profiles.length, pending, active, blocked };
   }, [profiles]);
 
   const filteredProfiles = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
     return profiles.filter((p) => {
-      if (statusFilter !== "all" && p.status !== statusFilter) return false;
+      if (statusFilter === "pending" && p.status !== "pending") return false;
+      if (statusFilter === "active" && p.status !== "active") return false;
+      if (
+        statusFilter === "blocked" &&
+        p.status !== "blocked" &&
+        p.status !== "suspended"
+      )
+        return false;
       if (!q) return true;
       return (
         p.name.toLowerCase().includes(q) ||
@@ -321,8 +339,10 @@ export const CalculatorCredentialsView: React.FC<CalculatorCredentialsViewProps>
     }
   };
 
-  const handleToggleStatus = async (profile: CalculatorBuyerProfile) => {
-    const nextStatus = profile.status === "active" ? "suspended" : "active";
+  const handleSetStatus = async (
+    profile: CalculatorBuyerProfile,
+    nextStatus: "active" | "blocked"
+  ) => {
     setBusyId(profile.id);
     try {
       await updateDoc(doc(db, "calculatorProfiles", profile.id), {
@@ -331,8 +351,8 @@ export const CalculatorCredentialsView: React.FC<CalculatorCredentialsViewProps>
       });
       showToastMessage(
         nextStatus === "active"
-          ? `Acesso de ${profile.name} reativado.`
-          : `Acesso de ${profile.name} suspenso.`
+          ? `Acesso de ${profile.name} aprovado!`
+          : `Acesso de ${profile.name} bloqueado.`
       );
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, `calculatorProfiles/${profile.id}`);
@@ -445,16 +465,23 @@ export const CalculatorCredentialsView: React.FC<CalculatorCredentialsViewProps>
             </div>
             <span className={mutedText} aria-hidden="true">·</span>
             <div className="flex items-center gap-2">
-              <span className="text-emerald-500 font-medium">Ativos:</span>
+              <span className="text-amber-500 font-medium">Pendentes:</span>
+              <span className="font-mono tabular-nums font-bold text-amber-500">
+                {counts.pending}
+              </span>
+            </div>
+            <span className={mutedText} aria-hidden="true">·</span>
+            <div className="flex items-center gap-2">
+              <span className="text-emerald-500 font-medium">Aprovados:</span>
               <span className="font-mono tabular-nums font-bold text-emerald-500">
                 {counts.active}
               </span>
             </div>
             <span className={mutedText} aria-hidden="true">·</span>
             <div className="flex items-center gap-2">
-              <span className="text-amber-500 font-medium">Suspensos:</span>
-              <span className="font-mono tabular-nums font-bold text-amber-500">
-                {counts.suspended}
+              <span className="text-rose-500 font-medium">Bloqueados:</span>
+              <span className="font-mono tabular-nums font-bold text-rose-500">
+                {counts.blocked}
               </span>
             </div>
           </div>
@@ -724,8 +751,9 @@ export const CalculatorCredentialsView: React.FC<CalculatorCredentialsViewProps>
               {(
                 [
                   { id: "all", label: "Todos" },
-                  { id: "active", label: "Ativos" },
-                  { id: "suspended", label: "Suspensos" },
+                  { id: "pending", label: "Pendentes" },
+                  { id: "active", label: "Aprovados" },
+                  { id: "blocked", label: "Bloqueados" },
                 ] as const
               ).map((tab) => (
                 <button
@@ -812,15 +840,25 @@ export const CalculatorCredentialsView: React.FC<CalculatorCredentialsViewProps>
                             className={`inline-flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap ${
                               profile.status === "active"
                                 ? "text-emerald-500"
-                                : "text-amber-500"
+                                : profile.status === "pending"
+                                  ? "text-amber-500"
+                                  : "text-rose-500"
                             }`}
                           >
                             {profile.status === "active" ? (
                               <ShieldCheck size={14} />
+                            ) : profile.status === "pending" ? (
+                              <Clock size={14} />
                             ) : (
                               <ShieldOff size={14} />
                             )}
-                            <span>{profile.status === "active" ? "Ativo" : "Suspenso"}</span>
+                            <span>
+                              {profile.status === "active"
+                                ? "Aprovado"
+                                : profile.status === "pending"
+                                  ? "Pendente"
+                                  : "Bloqueado"}
+                            </span>
                           </span>
                         </td>
 
@@ -868,18 +906,29 @@ export const CalculatorCredentialsView: React.FC<CalculatorCredentialsViewProps>
                               <span className="hidden md:inline">Nova Senha</span>
                             </button>
 
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() => handleToggleStatus(profile)}
-                              className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition cursor-pointer whitespace-nowrap disabled:opacity-50 ${
-                                profile.status === "active"
-                                  ? "border-amber-500/30 text-amber-500 hover:bg-amber-500/10"
-                                  : "border-emerald-500/30 text-emerald-500 hover:bg-emerald-500/10"
-                              }`}
-                            >
-                              {profile.status === "active" ? "Suspender" : "Ativar"}
-                            </button>
+                            {profile.status !== "active" && (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => handleSetStatus(profile, "active")}
+                                className="px-2.5 py-1.5 rounded-lg border border-emerald-500/30 text-emerald-500 hover:bg-emerald-500/10 text-xs font-semibold transition cursor-pointer whitespace-nowrap disabled:opacity-50"
+                              >
+                                {profile.status === "blocked" || profile.status === "suspended"
+                                  ? "Desbloquear"
+                                  : "Aprovar"}
+                              </button>
+                            )}
+
+                            {profile.status !== "blocked" && profile.status !== "suspended" && (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => handleSetStatus(profile, "blocked")}
+                                className="px-2.5 py-1.5 rounded-lg border border-amber-500/30 text-amber-500 hover:bg-amber-500/10 text-xs font-semibold transition cursor-pointer whitespace-nowrap disabled:opacity-50"
+                              >
+                                Bloquear
+                              </button>
+                            )}
 
                             <button
                               type="button"

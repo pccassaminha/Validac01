@@ -1,17 +1,35 @@
 import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Shield, LayoutDashboard, Database, ArrowRight, Lock, Users } from 'lucide-react';
+import { Shield, LayoutDashboard, Database, ArrowRight, Lock, Users, Calculator } from 'lucide-react';
 import { User as FirebaseUser } from 'firebase/auth';
 
 interface HomeViewProps {
   setView: (view: string) => void;
   isAuthenticated: boolean;
+  isValidaApproved?: boolean;
+  onSwitchToValidaAuth?: (targetView: 'auth' | 'auth-register') => void;
   currentUser: FirebaseUser | null;
   userName: string;
 }
 
-export default function HomeView({ setView, isAuthenticated, currentUser, userName }: HomeViewProps) {
+export default function HomeView({
+  setView,
+  isAuthenticated,
+  isValidaApproved,
+  onSwitchToValidaAuth,
+  currentUser,
+  userName,
+}: HomeViewProps) {
   const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
+  const hasValidaAccess = typeof isValidaApproved === 'boolean' ? isValidaApproved : isAuthenticated;
+
+  const handleOpenValidaAuth = (targetView: 'auth' | 'auth-register') => {
+    if (onSwitchToValidaAuth) {
+      onSwitchToValidaAuth(targetView);
+    } else {
+      setView(targetView);
+    }
+  };
 
   useEffect(() => {
     const handleMouseMove = (e: MouseEvent) => {
@@ -48,8 +66,8 @@ export default function HomeView({ setView, isAuthenticated, currentUser, userNa
 
       {/* ── NAVBAR ── */}
       <nav className="relative z-40 border-b border-white/5 bg-[#0f1221]/40 backdrop-blur-md">
-        <div className="w-full max-w-7xl mx-auto px-6 h-20 flex justify-between items-center">
-          <div className="flex items-center gap-3 cursor-pointer" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>
+        <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 h-20 flex justify-between items-center gap-3">
+          <div className="flex items-center gap-3 cursor-pointer shrink-0" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>
             <img 
               src="https://i.postimg.cc/qqtQqXb4/C-grupo.png" 
               alt="Logo Grupo Cassaminha" 
@@ -59,18 +77,27 @@ export default function HomeView({ setView, isAuthenticated, currentUser, userNa
               Valida C
             </span>
           </div>
-          <div className="flex items-center gap-4">
-             {isAuthenticated ? (
+          <div className="flex items-center gap-2.5 sm:gap-3">
+             <button
+                type="button"
+                onClick={() => setView('standalone-calculator')}
+                className="bg-violet-600/25 hover:bg-violet-600/40 border border-violet-500/40 px-3.5 sm:px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all text-violet-100 hover:text-white backdrop-blur-sm flex items-center gap-2 cursor-pointer whitespace-nowrap"
+             >
+                <Calculator size={16} className="text-violet-300" />
+                <span>Calculadora de Custos</span>
+             </button>
+
+             {hasValidaAccess ? (
                <button 
                   onClick={() => setView('pages')} 
-                  className="bg-white/10 hover:bg-white/20 border border-white/10 px-5 py-2.5 rounded-xl text-sm font-bold transition-all text-white backdrop-blur-sm flex items-center gap-2"
+                  className="bg-white/10 hover:bg-white/20 border border-white/10 px-4 sm:px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all text-white backdrop-blur-sm flex items-center gap-2 cursor-pointer whitespace-nowrap"
                >
                   <LayoutDashboard size={16} /> Meu Painel
                </button>
              ) : (
                <button 
-                  onClick={() => setView('auth')} 
-                  className="bg-white/10 hover:bg-white/20 border border-white/10 px-5 py-2.5 rounded-xl text-sm font-bold transition-all text-white backdrop-blur-sm flex items-center gap-2"
+                  onClick={() => handleOpenValidaAuth('auth')} 
+                  className="bg-white/10 hover:bg-white/20 border border-white/10 px-4 sm:px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all text-white backdrop-blur-sm flex items-center gap-2 cursor-pointer whitespace-nowrap"
                >
                   <Lock size={16} /> Acesso Restrito
                </button>
@@ -105,10 +132,10 @@ export default function HomeView({ setView, isAuthenticated, currentUser, userNa
           </p>
 
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
-            {isAuthenticated ? (
+            {hasValidaAccess ? (
               <button 
                 onClick={() => setView('pages')} 
-                className="w-full sm:w-auto px-8 py-4 bg-gradient-to-r from-blue-600 to-violet-600 hover:from-blue-500 hover:to-violet-500 text-white rounded-xl font-bold shadow-[0_0_30px_rgba(123,47,255,0.3)] transition-all flex items-center justify-center gap-2 text-lg"
+                className="w-full sm:w-auto px-8 py-4 bg-gradient-to-r from-blue-600 to-violet-600 hover:from-blue-500 hover:to-violet-500 text-white rounded-xl font-bold shadow-[0_0_30px_rgba(123,47,255,0.3)] transition-all flex items-center justify-center gap-2 text-lg cursor-pointer"
               >
                 <LayoutDashboard size={20} />
                 Acessar Operação
@@ -116,15 +143,15 @@ export default function HomeView({ setView, isAuthenticated, currentUser, userNa
             ) : (
               <>
                 <button 
-                  onClick={() => setView('auth')} 
-                  className="w-full sm:w-auto px-8 py-4 bg-gradient-to-r from-blue-600 to-violet-600 hover:from-blue-500 hover:to-violet-500 text-white rounded-xl font-bold shadow-[0_0_30px_rgba(123,47,255,0.3)] transition-all flex items-center justify-center gap-2 text-lg"
+                  onClick={() => handleOpenValidaAuth('auth')} 
+                  className="w-full sm:w-auto px-8 py-4 bg-gradient-to-r from-blue-600 to-violet-600 hover:from-blue-500 hover:to-violet-500 text-white rounded-xl font-bold shadow-[0_0_30px_rgba(123,47,255,0.3)] transition-all flex items-center justify-center gap-2 text-lg cursor-pointer"
                 >
                   Entrar na Conta
                   <ArrowRight size={18} />
                 </button>
                 <button 
-                  onClick={() => setView('auth-register')} 
-                  className="w-full sm:w-auto px-8 py-4 bg-white/5 hover:bg-white/10 border border-white/10 text-white rounded-xl font-bold backdrop-blur-sm transition-all flex items-center justify-center text-lg shadow-lg"
+                  onClick={() => handleOpenValidaAuth('auth-register')} 
+                  className="w-full sm:w-auto px-8 py-4 bg-white/5 hover:bg-white/10 border border-white/10 text-white rounded-xl font-bold backdrop-blur-sm transition-all flex items-center justify-center text-lg shadow-lg cursor-pointer"
                 >
                   Solicitar Acesso
                 </button>

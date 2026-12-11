@@ -199,7 +199,7 @@
         "email": { "type": "string", "minLength": 3, "maxLength": 120 },
         "phone": { "type": "string", "maxLength": 40 },
         "planNote": { "type": "string", "maxLength": 120 },
-        "status": { "type": "string", "enum": ["active", "suspended"] },
+        "status": { "type": "string", "enum": ["pending", "active", "blocked", "suspended"] },
         "createdByUid": { "type": "string", "maxLength": 128 },
         "createdByEmail": { "type": "string", "maxLength": 120 },
         "createdAt": { "type": "timestamp" },
