@@ -553,6 +553,7 @@ export default function App() {
       return "light";
     }
   });
+  const [openedCalcFromAdmin, setOpenedCalcFromAdmin] = useState(false);
   useEffect(() => {
     if (view === "standalone-calculator") {
       document.documentElement.classList.toggle("dark", standaloneTheme === "dark");
@@ -3254,6 +3255,14 @@ Se tiver alguma dúvida ou precisar de apoio para finalizar, responda a esta men
         user={auth.currentUser}
         theme={standaloneTheme}
         onToggleTheme={toggleStandaloneTheme}
+        onBackToAdmin={
+          openedCalcFromAdmin
+            ? () => {
+                setOpenedCalcFromAdmin(false);
+                setView("admin");
+              }
+            : undefined
+        }
       />
     );
   }
@@ -3497,6 +3506,7 @@ Se tiver alguma dúvida ou precisar de apoio para finalizar, responda a esta men
                               <button
                                 onClick={() => {
                                   setIsDropdownOpen(false);
+                                  setOpenedCalcFromAdmin(true);
                                   setView("standalone-calculator");
                                 }}
                                 className="w-full flex items-center gap-3 px-3 py-2.5 text-sm font-bold text-amber-400 hover:text-amber-300 hover:bg-slate-700/80 rounded-xl transition-colors text-left"
@@ -6018,8 +6028,12 @@ Se tiver alguma dúvida ou precisar de apoio para finalizar, responda a esta men
               <AdminSubNav
                 currentSubView={adminSubView}
                 onNavigateSubView={(subView) => {
-                  if (subView === "calculadora") setView("standalone-calculator");
-                  else setAdminSubView(subView);
+                  if (subView === "calculadora") {
+                    setOpenedCalcFromAdmin(true);
+                    setView("standalone-calculator");
+                  } else {
+                    setAdminSubView(subView);
+                  }
                 }}
                 hidePhones={hidePhones}
                 onToggleHidePhones={() => setHidePhones(!hidePhones)}
@@ -6051,8 +6065,12 @@ Se tiver alguma dúvida ou precisar de apoio para finalizar, responda a esta men
               <AdminSubNav
                 currentSubView={adminSubView}
                 onNavigateSubView={(subView) => {
-                  if (subView === "calculadora") setView("standalone-calculator");
-                  else setAdminSubView(subView);
+                  if (subView === "calculadora") {
+                    setOpenedCalcFromAdmin(true);
+                    setView("standalone-calculator");
+                  } else {
+                    setAdminSubView(subView);
+                  }
                 }}
                 hidePhones={hidePhones}
                 onToggleHidePhones={() => setHidePhones(!hidePhones)}
@@ -6073,8 +6091,12 @@ Se tiver alguma dúvida ou precisar de apoio para finalizar, responda a esta men
                 <AdminSubNav
                   currentSubView={adminSubView}
                   onNavigateSubView={(subView) => {
-                    if (subView === "calculadora") setView("standalone-calculator");
-                    else setAdminSubView(subView);
+                    if (subView === "calculadora") {
+                      setOpenedCalcFromAdmin(true);
+                      setView("standalone-calculator");
+                    } else {
+                      setAdminSubView(subView);
+                    }
                   }}
                   hidePhones={hidePhones}
                   onToggleHidePhones={() => setHidePhones(!hidePhones)}

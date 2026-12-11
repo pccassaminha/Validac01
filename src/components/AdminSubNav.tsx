@@ -8,7 +8,8 @@ import {
   EyeOff,
   Download,
   Copy,
-  Check
+  Check,
+  ArrowUpRight
 } from "lucide-react";
 
 export type AdminSubViewType = "leads" | "prospeccao" | "meta" | "calculadora";
@@ -124,6 +125,16 @@ export const AdminSubNav: React.FC<AdminSubNavProps> = ({
 
         {/* Quick Utilities (Copy Standalone Calc Link, Hide Phones & Export) */}
         <div className="flex items-center gap-1.5 shrink-0 border-l border-slate-800 pl-2">
+          <button
+            type="button"
+            onClick={() => onNavigateSubView("calculadora")}
+            className="p-2 px-3 rounded-xl text-xs font-bold transition border cursor-pointer flex items-center gap-1.5 whitespace-nowrap bg-violet-600 hover:bg-violet-500 text-white border-violet-500 shadow-md shadow-violet-600/25"
+            title="Abrir Calculadora & Gestão de Custos aqui dentro da aplicação"
+          >
+            <ArrowUpRight size={15} />
+            <span className="hidden sm:inline">Abrir Calculadora</span>
+          </button>
+
           <button
             type="button"
             onClick={handleCopyStandaloneCalcLink}
