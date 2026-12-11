@@ -45,8 +45,16 @@ import {
   CheckSquare,
   Square,
   SlidersHorizontal,
+  ArrowLeft,
+  UserPlus,
+  LogIn,
+  Lock,
 } from "lucide-react";
 import { auth, db, handleFirestoreError, OperationType } from "../firebase";
+import {
+  CalculatorAccountModal,
+  CalcAccessStatus,
+} from "./CalculatorAccountModal";
 import {
   PricingFormInput,
   PricingComputedMetrics,
@@ -79,10 +87,13 @@ type ActiveTab =
   | "dispositivos";
 
 interface StandalonePricingAppProps {
-  user: FirebaseUser;
+  user: FirebaseUser | null;
+  calcAccessStatus: CalcAccessStatus;
   profileName?: string;
   theme: "light" | "dark";
   onToggleTheme: () => void;
+  onRefreshAccess?: () => Promise<void> | void;
+  onBackToValidaHome?: () => void;
 }
 
 function buildPricingFields(
@@ -149,23 +160,54 @@ function formatNumInput(value: number): string {
   return value === 0 ? "" : String(value);
 }
 
+const DRAFT_STORAGE_KEY = "calc_standalone_draft_v1";
+
+function loadSavedDraft(): PricingFormInput {
+  try {
+    const raw = localStorage.getItem(DRAFT_STORAGE_KEY);
+    if (!raw) return { ...DEFAULT_PRICING_FORM };
+    const parsed = JSON.parse(raw);
+    return formFromRecord({ ...DEFAULT_PRICING_FORM, ...parsed });
+  } catch {
+    return { ...DEFAULT_PRICING_FORM };
+  }
+}
+
 export const StandalonePricingApp: React.FC<StandalonePricingAppProps> = ({
   user,
+  calcAccessStatus,
   profileName,
   theme,
   onToggleTheme,
+  onRefreshAccess,
+  onBackToValidaHome,
 }) => {
   const isDark = theme === "dark";
+  const canPersist = Boolean(user && calcAccessStatus === "active");
 
   // Navigation & collections state
   const [activeTab, setActiveTab] = useState<ActiveTab>("calculadora");
   const [calculations, setCalculations] = useState<PricingCalculationRecord[]>([]);
   const [transitItems, setTransitItems] = useState<TransitItemRecord[]>([]);
-  const [isLoadingData, setIsLoadingData] = useState(true);
+  const [isLoadingData, setIsLoadingData] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
-  // Calculator Form State
-  const [form, setForm] = useState<PricingFormInput>({ ...DEFAULT_PRICING_FORM });
+  // Account prompt modal state (triggered when guest tries to save or access cloud tabs)
+  const [accountModalOpen, setAccountModalOpen] = useState(false);
+  const [accountModalInitialMode, setAccountModalInitialMode] = useState<"login" | "register">("register");
+  const [accountModalReason, setAccountModalReason] = useState<string | null>(null);
+
+  const openAccountGate = (
+    reason?: string,
+    preferredMode: "login" | "register" = "register"
+  ) => {
+    setAccountModalReason(reason || null);
+    setAccountModalInitialMode(preferredMode);
+    setAccountModalOpen(true);
+  };
+
+  // Calculator Form State (persists unsaved draft locally so nothing is lost on signup/login)
+  const [form, setForm] = useState<PricingFormInput>(loadSavedDraft);
   const [editingCalcId, setEditingCalcId] = useState<string | null>(null);
   const [editingCalcStatus, setEditingCalcStatus] = useState<HistoryStatus>("active");
   const [editingTransitId, setEditingTransitId] = useState<string | null>(null);
@@ -240,8 +282,25 @@ export const StandalonePricingApp: React.FC<StandalonePricingAppProps> = ({
     setDesktopMenuOpenId(null);
   }, [activeTab]);
 
-  // Real-time Firestore listeners (strictly filtered by ownerId == user.uid)
+  // Keep free/unsaved calculator draft persisted in browser while filling
   useEffect(() => {
+    if (editingCalcId || editingTransitId) return;
+    try {
+      localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(form));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [form, editingCalcId, editingTransitId]);
+
+  // Real-time Firestore listeners (only attached for approved active accounts)
+  useEffect(() => {
+    if (!user || !canPersist) {
+      setCalculations([]);
+      setTransitItems([]);
+      setIsLoadingData(false);
+      return;
+    }
+
     setIsLoadingData(true);
 
     const calcQuery = query(
@@ -322,7 +381,7 @@ export const StandalonePricingApp: React.FC<StandalonePricingAppProps> = ({
       unsubCalc();
       unsubTransit();
     };
-  }, [user.uid]);
+  }, [user?.uid, canPersist]);
 
   // Derived filtered lists per tab
   const activeCalculations = useMemo(
@@ -396,6 +455,11 @@ export const StandalonePricingApp: React.FC<StandalonePricingAppProps> = ({
     setIsLinkEditorOpen(false);
     setLinkDraft("");
     setFormError(null);
+    try {
+      localStorage.removeItem(DRAFT_STORAGE_KEY);
+    } catch {
+      // ignore storage errors
+    }
   };
 
   const handleLoadIntoForm = (rec: PricingFormInput) => {
@@ -437,6 +501,13 @@ export const StandalonePricingApp: React.FC<StandalonePricingAppProps> = ({
 
   const handleSaveCalculation = async () => {
     setFormError(null);
+    if (!user || !canPersist) {
+      openAccountGate(
+        "Para guardar os seus cálculos e arquivos no seu Histórico privado, crie uma conta ou entre na sua conta.",
+        "register"
+      );
+      return;
+    }
     if (!form.productName.trim()) {
       setFormError("Informe o nome do produto ou artigo.");
       return;
@@ -513,6 +584,13 @@ export const StandalonePricingApp: React.FC<StandalonePricingAppProps> = ({
 
   const handleOpenTransitModalFromForm = async () => {
     setFormError(null);
+    if (!user || !canPersist) {
+      openAccountGate(
+        "Para registar e salvar lotes ou dispositivos em trânsito, crie uma conta ou entre na sua conta.",
+        "register"
+      );
+      return;
+    }
     if (!form.productName.trim()) {
       setFormError("Informe o nome do produto antes de registar em trânsito.");
       return;
@@ -559,7 +637,7 @@ export const StandalonePricingApp: React.FC<StandalonePricingAppProps> = ({
   };
 
   const handleConfirmRegisterTransit = async () => {
-    if (!transitModalSource) return;
+    if (!transitModalSource || !user) return;
     setIsSaving(true);
     try {
       const { formSnapshot, metricsSnapshot, sourceCalculationId } = transitModalSource;
@@ -609,6 +687,7 @@ export const StandalonePricingApp: React.FC<StandalonePricingAppProps> = ({
   };
 
   const handleDuplicateCalc = async (rec: PricingCalculationRecord) => {
+    if (!user) return;
     setIsSaving(true);
     try {
       const copyForm: PricingFormInput = {
@@ -694,6 +773,7 @@ export const StandalonePricingApp: React.FC<StandalonePricingAppProps> = ({
   };
 
   const handleUnmarkTransit = async (item: TransitItemRecord) => {
+    if (!user) return;
     setIsSaving(true);
     try {
       const batch = writeBatch(db);
@@ -875,7 +955,7 @@ export const StandalonePricingApp: React.FC<StandalonePricingAppProps> = ({
 
   return (
     <div
-      className={`min-h-screen font-calc-sans transition-colors duration-200 ${
+      className={`min-h-screen flex flex-col font-calc-sans transition-colors duration-200 ${
         isDark ? "bg-slate-950 text-slate-100" : "bg-slate-50 text-slate-900"
       }`}
     >
@@ -898,13 +978,19 @@ export const StandalonePricingApp: React.FC<StandalonePricingAppProps> = ({
                   Calculadora &amp; Gestão de Custos
                 </h1>
                 <p className={`text-[11px] truncate ${mutedText}`}>
-                  {profileName || user.displayName || user.email} • Moeda: Kz
+                  {canPersist
+                    ? `${profileName || user?.displayName || user?.email} · Moeda: Kz`
+                    : calcAccessStatus === "pending"
+                      ? "Modo Gratuito (Conta Aguardando Aprovação) · Moeda: Kz"
+                      : calcAccessStatus === "blocked"
+                        ? "Modo Gratuito (Conta Bloqueada) · Moeda: Kz"
+                        : "Modo Gratuito (Sem Conta) · Moeda: Kz"}
                 </p>
               </div>
             </div>
 
             <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-              {isListingTab && (
+              {isListingTab && canPersist && (
                 <>
                   <button
                     type="button"
@@ -948,19 +1034,37 @@ export const StandalonePricingApp: React.FC<StandalonePricingAppProps> = ({
                 {isDark ? <Sun size={16} /> : <Moon size={16} />}
               </button>
 
-              <button
-                type="button"
-                onClick={() => signOut(auth)}
-                className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer ${
-                  isDark
-                    ? "bg-slate-900 border-slate-800 text-slate-300 hover:text-white hover:bg-slate-800"
-                    : "bg-white border-slate-200 text-slate-700 hover:bg-slate-100"
-                }`}
-                title="Terminar sessão"
-              >
-                <LogOut size={14} />
-                <span className="hidden sm:inline">Sair</span>
-              </button>
+              {!canPersist && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    openAccountGate(
+                      "Crie uma conta ou entre para guardar os seus cálculos, lotes e ficheiros PDF.",
+                      user ? "login" : "register"
+                    )
+                  }
+                  className="px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <UserPlus size={14} />
+                  <span>{user ? "Estado da Conta" : "Criar Conta / Entrar"}</span>
+                </button>
+              )}
+
+              {user && (
+                <button
+                  type="button"
+                  onClick={() => signOut(auth)}
+                  className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer ${
+                    isDark
+                      ? "bg-slate-900 border-slate-800 text-slate-300 hover:text-white hover:bg-slate-800"
+                      : "bg-white border-slate-200 text-slate-700 hover:bg-slate-100"
+                  }`}
+                  title="Terminar sessão"
+                >
+                  <LogOut size={14} />
+                  <span className="hidden sm:inline">Sair</span>
+                </button>
+              )}
             </div>
           </div>
 
@@ -1003,7 +1107,7 @@ export const StandalonePricingApp: React.FC<StandalonePricingAppProps> = ({
       </header>
 
       {/* Main Container */}
-      <main className="max-w-7xl mx-auto px-3 sm:px-6 py-5 sm:py-6 pb-20">
+      <main className="flex-1 w-full max-w-7xl mx-auto px-3 sm:px-6 py-5 sm:py-6 pb-12">
         {/* Toast feedback */}
         {toastMessage && (
           <div className="fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-xl bg-slate-900 text-white border border-slate-700 shadow-lg text-xs font-semibold flex items-center gap-2">
@@ -1650,13 +1754,20 @@ export const StandalonePricingApp: React.FC<StandalonePricingAppProps> = ({
                 {form.productName.trim().length > 0 && form.quantity > 0 && (
                   <button
                     type="button"
-                    onClick={() =>
+                    onClick={() => {
+                      if (!canPersist) {
+                        openAccountGate(
+                          "Para salvar e baixar a Ficha Técnica em PDF, crie uma conta gratuita ou entre na sua conta.",
+                          "register"
+                        );
+                        return;
+                      }
                       exportTechnicalSheetPDF({
                         ...form,
                         ...metrics,
                         statusLabel: "Pré-visualização / Calculadora",
-                      })
-                    }
+                      });
+                    }}
                     className={`w-full py-2.5 px-4 rounded-xl border text-xs font-semibold flex items-center justify-center gap-2 transition cursor-pointer ${cardSurface}`}
                   >
                     <FileDown size={15} className="text-rose-500" />
@@ -1682,7 +1793,66 @@ export const StandalonePricingApp: React.FC<StandalonePricingAppProps> = ({
         )}
 
         {/* TABS 2, 3, 4: HISTÓRICO / QUALIFICADOS / ARQUIVADOS */}
-        {isCalcListingTab && (
+        {isCalcListingTab && !canPersist && (
+          <div className={`rounded-2xl border p-8 sm:p-10 text-center space-y-4 ${cardSurface}`}>
+            <div className="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-violet-500/15 text-violet-500 mx-auto">
+              <Lock size={22} />
+            </div>
+            <div className="space-y-1.5 max-w-md mx-auto">
+              <h2 className="text-base sm:text-lg font-bold">
+                {calcAccessStatus === "pending"
+                  ? "A sua conta aguarda aprovação"
+                  : calcAccessStatus === "blocked"
+                    ? "Conta bloqueada para arquivo"
+                    : "Crie uma conta para guardar os seus arquivos"}
+              </h2>
+              <p className={`text-xs sm:text-sm leading-relaxed ${mutedText}`}>
+                {calcAccessStatus === "pending"
+                  ? "Enquanto o administrador analisa o seu pedido no Valida C, pode continuar a usar a Calculadora gratuitamente na primeira aba."
+                  : "Pode simular preços e margens gratuitamente sem conta. Para guardar o Histórico, Qualificados, Arquivados e exportar PDF/CSV, é necessário criar uma conta."}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() =>
+                  openAccountGate(
+                    "Crie uma conta gratuita ou entre para guardar os seus cálculos e arquivos privados.",
+                    user ? "login" : "register"
+                  )
+                }
+                className="px-4 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              >
+                <UserPlus size={14} />
+                <span>{user ? "Ver Estado da Conta" : "Criar Conta / Solicitar Acesso"}</span>
+              </button>
+              {!user && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    openAccountGate(
+                      "Entre com a sua conta para aceder ao seu histórico privado.",
+                      "login"
+                    )
+                  }
+                  className={`px-4 py-2.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${subSurface}`}
+                >
+                  <LogIn size={14} />
+                  <span>Entrar na Conta</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setActiveTab("calculadora")}
+                className={`px-4 py-2.5 rounded-xl border text-xs font-semibold cursor-pointer whitespace-nowrap ${subSurface}`}
+              >
+                Voltar à Calculadora Gratuita
+              </button>
+            </div>
+          </div>
+        )}
+
+        {isCalcListingTab && canPersist && (
           <div className="space-y-4">
             {/* Batch Multi-select Bar */}
             {selectionMode && selectedIds.length > 0 && (
@@ -2130,7 +2300,47 @@ export const StandalonePricingApp: React.FC<StandalonePricingAppProps> = ({
         )}
 
         {/* TABS 5 & 6: LOTES TRÂNSITO & DISPOSITIVOS */}
-        {(activeTab === "lotes" || activeTab === "dispositivos") && (
+        {(activeTab === "lotes" || activeTab === "dispositivos") && !canPersist && (
+          <div className={`rounded-2xl border p-8 sm:p-10 text-center space-y-4 ${cardSurface}`}>
+            <div className="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-amber-500/15 text-amber-500 mx-auto">
+              <Truck size={22} />
+            </div>
+            <div className="space-y-1.5 max-w-md mx-auto">
+              <h2 className="text-base sm:text-lg font-bold">
+                {calcAccessStatus === "pending"
+                  ? "A sua conta aguarda aprovação"
+                  : "Crie uma conta para gerir lotes e dispositivos em trânsito"}
+              </h2>
+              <p className={`text-xs sm:text-sm leading-relaxed ${mutedText}`}>
+                A calculadora é gratuita para simulações rápidas. Para guardar remessas, acompanhar datas previstas e exportar relatórios, crie uma conta ou inicie sessão.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() =>
+                  openAccountGate(
+                    "Crie uma conta gratuita ou entre para registar lotes e dispositivos em trânsito.",
+                    user ? "login" : "register"
+                  )
+                }
+                className="px-4 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              >
+                <UserPlus size={14} />
+                <span>{user ? "Ver Estado da Conta" : "Criar Conta / Solicitar Acesso"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab("calculadora")}
+                className={`px-4 py-2.5 rounded-xl border text-xs font-semibold cursor-pointer whitespace-nowrap ${subSurface}`}
+              >
+                Voltar à Calculadora Gratuita
+              </button>
+            </div>
+          </div>
+        )}
+
+        {(activeTab === "lotes" || activeTab === "dispositivos") && canPersist && (
           <div className="space-y-4">
             <div className="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center justify-between">
               <div className="relative flex-1">
@@ -2983,6 +3193,54 @@ export const StandalonePricingApp: React.FC<StandalonePricingAppProps> = ({
           </div>
         </div>
       )}
+      {/* ACCOUNT PROMPT / LOGIN MODAL */}
+      <CalculatorAccountModal
+        isOpen={accountModalOpen}
+        initialMode={accountModalInitialMode}
+        promptReason={accountModalReason}
+        theme={theme}
+        user={user}
+        calcAccessStatus={calcAccessStatus}
+        profileName={profileName}
+        onClose={() => setAccountModalOpen(false)}
+        onRefreshAccess={onRefreshAccess}
+        onSignOut={() => signOut(auth)}
+        onAuthenticatedActive={() => {
+          showToast("Sessão ativa! Já pode guardar os seus cálculos e arquivos.");
+        }}
+      />
+
+      {/* Quiet Footer with Bottom Corner Return to Valida C */}
+      <footer
+        className={`border-t py-5 ${
+          isDark ? "border-slate-800 bg-slate-950" : "border-slate-200 bg-slate-50"
+        }`}
+      >
+        <div
+          className={`max-w-7xl mx-auto px-3 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs ${mutedText}`}
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <span>Calculadora &amp; Gestão de Custos</span>
+            <span aria-hidden="true">·</span>
+            <span>Uso gratuito para calcular · Conta necessária para guardar</span>
+          </div>
+
+          {onBackToValidaHome && (
+            <button
+              type="button"
+              onClick={onBackToValidaHome}
+              className={`px-3.5 py-2 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap shrink-0 ${
+                isDark
+                  ? "bg-slate-900 border-slate-800 text-slate-300 hover:text-white hover:bg-slate-800"
+                  : "bg-white border-slate-200 text-slate-700 hover:text-slate-900 hover:bg-slate-100"
+              }`}
+            >
+              <ArrowLeft size={14} />
+              <span>Voltar à Página Inicial do Valida C</span>
+            </button>
+          )}
+        </div>
+      </footer>
     </div>
   );
 };

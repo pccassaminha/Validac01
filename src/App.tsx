@@ -122,7 +122,6 @@ import { ProspectLead } from "./services/geminiProspecting";
 import { sendMetaConversionEvent } from "./services/metaIntegration";
 import { WhatsAppActionModal, WhatsAppModalData } from "./components/WhatsAppActionModal";
 import { PWAInstallButton } from "./components/PWAInstallButton";
-import { StandalonePricingAuth } from "./components/StandalonePricingAuth";
 import { StandalonePricingApp } from "./components/StandalonePricingApp";
 import { CalculatorCredentialsView } from "./components/CalculatorCredentialsView";
 
@@ -3386,85 +3385,15 @@ Se tiver alguma dúvida ou precisar de apoio para finalizar, responda a esta men
       });
     };
 
-    if (!isAuthenticated || !auth.currentUser) {
-      return (
-        <StandalonePricingAuth
-          theme={standaloneTheme}
-          onToggleTheme={toggleStandaloneTheme}
-          onBackToValidaHome={() => setView("home")}
-        />
-      );
-    }
-
-    if (calcAccessStatus === null) {
-      return (
-        <div
-          className={`min-h-screen flex items-center justify-center ${
-            standaloneTheme === "light" ? "bg-slate-50" : "bg-slate-950"
-          }`}
-        >
-          <div className="flex flex-col items-center gap-3">
-            <Loader2 className="animate-spin h-10 w-10 text-violet-500" />
-            <p className="text-sm font-bold text-slate-400 font-mono">
-              A verificar credenciais da conta...
-            </p>
-          </div>
-        </div>
-      );
-    }
-
-    if (calcAccessStatus === "pending") {
-      return (
-        <StandalonePricingAuth
-          theme={standaloneTheme}
-          onToggleTheme={toggleStandaloneTheme}
-          statusMode="pending"
-          signedInEmail={auth.currentUser.email}
-          signedInName={calcProfileName || auth.currentUser.displayName}
-          onRefreshAccess={refreshCalculatorAccess}
-          onSignOut={() => signOut(auth)}
-          onBackToValidaHome={() => setView("home")}
-        />
-      );
-    }
-
-    if (calcAccessStatus === "blocked") {
-      return (
-        <StandalonePricingAuth
-          theme={standaloneTheme}
-          onToggleTheme={toggleStandaloneTheme}
-          statusMode="blocked"
-          blockedMessage="Esta conta encontra-se bloqueada pelo administrador. Contacte o suporte para desbloquear o seu acesso."
-          signedInEmail={auth.currentUser.email}
-          signedInName={calcProfileName || auth.currentUser.displayName}
-          onSignOut={() => signOut(auth)}
-          onBackToValidaHome={() => setView("home")}
-        />
-      );
-    }
-
-    if (calcAccessStatus === "unauthorized") {
-      return (
-        <StandalonePricingAuth
-          theme={standaloneTheme}
-          onToggleTheme={toggleStandaloneTheme}
-          statusMode="unauthorized"
-          blockedMessage="Esta conta ainda não possui acesso aprovado à Calculadora. Solicite aprovação abaixo ou troque de conta."
-          signedInEmail={auth.currentUser.email}
-          signedInName={calcProfileName || auth.currentUser.displayName}
-          onRefreshAccess={refreshCalculatorAccess}
-          onSignOut={() => signOut(auth)}
-          onBackToValidaHome={() => setView("home")}
-        />
-      );
-    }
-
     return (
       <StandalonePricingApp
-        user={auth.currentUser}
+        user={isAuthenticated ? auth.currentUser : null}
+        calcAccessStatus={isAuthenticated ? calcAccessStatus : null}
         profileName={calcProfileName}
         theme={standaloneTheme}
         onToggleTheme={toggleStandaloneTheme}
+        onRefreshAccess={refreshCalculatorAccess}
+        onBackToValidaHome={() => setView("home")}
       />
     );
   }
